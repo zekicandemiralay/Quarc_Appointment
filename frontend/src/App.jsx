@@ -21,6 +21,8 @@ import AppShell from './components/AppShell';
 import AppointmentSheet from './components/AppointmentSheet';
 import AppointmentEditor from './components/AppointmentEditor';
 import { ConfirmDialog, Toasts } from './components/Dialogs';
+import { RequiredUpdateGate } from './components/Updates';
+import { startUpdateChecks } from './lib/updates';
 import { Spinner } from './components/ui';
 import Welcome from './pages/Welcome';
 import Activate from './pages/Activate';
@@ -79,6 +81,9 @@ export default function App() {
   useEffect(() => {
     setNavigator((url) => navigate(url));
   }, [navigate]);
+
+  // Installed apps (Android / desktop): look for a newer release now and then.
+  useEffect(() => startUpdateChecks(), []);
 
   // Theme (following the OS when set to "system").
   useEffect(() => {
@@ -157,6 +162,7 @@ export default function App() {
       {user?.kind === 'doctor' && <AppointmentEditor />}
       <ConfirmDialog />
       <Toasts />
+      <RequiredUpdateGate />
     </>
   );
 }

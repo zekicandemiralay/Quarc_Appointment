@@ -3,6 +3,26 @@ import { ageFrom, doctorName, initials, isValidTckn, patientName, suggestUsernam
 import { parseActivationQr } from '../../components/Qr';
 import { conflicts, canPatientCancel } from '../appt';
 import { layoutDay } from '../layout';
+import { compareVersions, downloadUrl } from '../updates';
+
+describe('app updates', () => {
+  it('compares versions numerically', () => {
+    expect(compareVersions('1.0.10', '1.0.9')).toBe(1);
+    expect(compareVersions('v1.2.0', '1.2.0')).toBe(0);
+    expect(compareVersions('1.9.9', '2.0.0')).toBe(-1);
+  });
+  it('picks the APK for Android and the release page elsewhere', () => {
+    const release = {
+      html_url: 'https://github.com/x/y/releases/tag/v1.0.1',
+      assets: [
+        { name: 'Quarc-Appointment-Android.apk', browser_download_url: 'https://dl/apk' },
+        { name: 'Quarc.Appointment_1.0.1_x64-setup.exe', browser_download_url: 'https://dl/exe' },
+      ],
+    };
+    expect(downloadUrl(release, 'android')).toBe('https://dl/apk');
+    expect(downloadUrl(release, 'web')).toBe(release.html_url);
+  });
+});
 
 describe('T.C. Kimlik No', () => {
   it('accepts valid numbers', () => {

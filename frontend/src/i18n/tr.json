@@ -562,21 +562,66 @@
     "channelImportant": "Önemli (iptaller)",
     "channelUpdates": "Güncellemeler",
     "channelReminders": "Randevu hatırlatmaları",
-    "appt_created": { "title": "Yeni randevu", "body": "{{doctor}} · {{when}}" },
-    "appt_cancelled_by_patient": { "title": "Randevu iptal edildi", "body": "{{patient}}, {{when}} randevusunu iptal etti{{reason}}" },
-    "appt_cancelled_by_doctor": { "title": "Randevu iptal edildi", "body": "{{doctor}}, {{when}} randevunuzu iptal etti{{reason}}" },
-    "appt_deleted": { "title": "Randevu kaldırıldı", "body": "{{doctor}}, {{when}} randevunuzu kaldırdı" },
-    "appt_restored": { "title": "Randevu yeniden alındı", "body": "{{doctor}} · {{when}}" },
-    "appt_moved": { "title": "Randevu değişti", "body": "{{doctor}} · yeni zaman {{when}}" },
-    "appt_note": { "title": "Randevuya yeni not", "body": "{{author}}: {{excerpt}}" },
-    "note_shared": { "title": "Doktorunuzdan yeni not", "body": "{{doctor}}: {{title}}" },
-    "plan_created": { "title": "Yeni tedavi planı", "body": "{{doctor}}: {{title}}" },
-    "payplan_created": { "title": "Yeni ödeme planı", "body": "{{doctor}}: {{title}}" },
-    "payment_received": { "title": "Ödeme kaydedildi", "body": "{{amount}} · {{title}}" },
-    "link_request": { "title": "Bir doktor sizi eklemek istiyor", "body": "{{doctor}} sizi hastası olarak eklemek istiyor" },
-    "link_accepted": { "title": "İstek kabul edildi", "body": "{{patient}} isteğinizi kabul etti" },
-    "link_declined": { "title": "İstek reddedildi", "body": "{{patient}} isteğinizi reddetti" },
-    "patient_activated": { "title": "Hasta giriş yaptı", "body": "{{patient}} hesabını etkinleştirdi" }
+    "appt_created": {
+      "title": "Yeni randevu",
+      "body": "{{doctor}} · {{when}}"
+    },
+    "appt_cancelled_by_patient": {
+      "title": "Randevu iptal edildi",
+      "body": "{{patient}}, {{when}} randevusunu iptal etti{{reason}}"
+    },
+    "appt_cancelled_by_doctor": {
+      "title": "Randevu iptal edildi",
+      "body": "{{doctor}}, {{when}} randevunuzu iptal etti{{reason}}"
+    },
+    "appt_deleted": {
+      "title": "Randevu kaldırıldı",
+      "body": "{{doctor}}, {{when}} randevunuzu kaldırdı"
+    },
+    "appt_restored": {
+      "title": "Randevu yeniden alındı",
+      "body": "{{doctor}} · {{when}}"
+    },
+    "appt_moved": {
+      "title": "Randevu değişti",
+      "body": "{{doctor}} · yeni zaman {{when}}"
+    },
+    "appt_note": {
+      "title": "Randevuya yeni not",
+      "body": "{{author}}: {{excerpt}}"
+    },
+    "note_shared": {
+      "title": "Doktorunuzdan yeni not",
+      "body": "{{doctor}}: {{title}}"
+    },
+    "plan_created": {
+      "title": "Yeni tedavi planı",
+      "body": "{{doctor}}: {{title}}"
+    },
+    "payplan_created": {
+      "title": "Yeni ödeme planı",
+      "body": "{{doctor}}: {{title}}"
+    },
+    "payment_received": {
+      "title": "Ödeme kaydedildi",
+      "body": "{{amount}} · {{title}}"
+    },
+    "link_request": {
+      "title": "Bir doktor sizi eklemek istiyor",
+      "body": "{{doctor}} sizi hastası olarak eklemek istiyor"
+    },
+    "link_accepted": {
+      "title": "İstek kabul edildi",
+      "body": "{{patient}} isteğinizi kabul etti"
+    },
+    "link_declined": {
+      "title": "İstek reddedildi",
+      "body": "{{patient}} isteğinizi reddetti"
+    },
+    "patient_activated": {
+      "title": "Hasta giriş yaptı",
+      "body": "{{patient}} hesabını etkinleştirdi"
+    }
   },
   "reminders": {
     "title": "Hatırlatma: {{title}}",
@@ -697,5 +742,24 @@
     "thunderstormHail": "Dolulu fırtına",
     "thunderstormHailHeavy": "Şiddetli fırtına",
     "unknown": "Bilinmiyor"
+  },
+  "updates": {
+    "title": "Güncellemeler",
+    "available": "Güncelleme var — v{{version}}",
+    "installNow": "Yükle",
+    "install": "Güncellemeyi yükle",
+    "installVersion": "v{{version}} sürümünü yükle",
+    "installed": "Yüklü sürüm",
+    "latest": "En yeni sürüm",
+    "upToDate": "En yeni sürümü kullanıyorsunuz",
+    "checking": "Güncellemeler kontrol ediliyor…",
+    "checkAgain": "Tekrar kontrol et",
+    "error": "Güncellemeler kontrol edilemedi (GitHub’a bağlanılamadı).",
+    "downloadingHint": "Güncelleme indiriliyor — bitince Android yüklemek isteyip istemediğinizi soracak.",
+    "webAlwaysCurrent": "Web sürümü her zaman en yenisidir. Android, Windows, macOS ve Linux uygulamaları indirme sayfasında.",
+    "getApps": "Uygulamaları indir",
+    "requiredTitle": "Güncelleme gerekli",
+    "requiredBody": "Bu sürüm ({{current}}) artık sunucuyla çalışmıyor. Kullanmaya devam etmek için uygulamayı güncelleyin.",
+    "checkAgainDone": "Zaten güncelledim — tekrar kontrol et"
   }
 }

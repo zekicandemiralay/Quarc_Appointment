@@ -411,6 +411,16 @@ test('only the app and the Android app may call cross-origin with the cookie', a
   assert.equal(await allowedOrigin('https://evil.example'), null);
 });
 
+test('the server tells installed apps the minimum version (none unless set)', async () => {
+  const c = new Client();
+  assert.deepEqual((await c.get('/api/app')).data, { minVersion: null });
+  process.env.MIN_APP_VERSION = 'v1.2.0';
+  assert.deepEqual((await c.get('/api/app')).data, { minVersion: '1.2.0' });
+  process.env.MIN_APP_VERSION = 'nonsense';
+  assert.deepEqual((await c.get('/api/app')).data, { minVersion: null });
+  delete process.env.MIN_APP_VERSION;
+});
+
 test('anonymous requests are refused', async () => {
   const c = new Client();
   assert.equal((await c.get('/api/sync/pull')).status, 401);

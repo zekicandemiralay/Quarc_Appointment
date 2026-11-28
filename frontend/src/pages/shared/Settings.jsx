@@ -17,6 +17,7 @@ import { searchPlaces } from '../../lib/weather/provider';
 import { refreshPosition, useWeatherLocation } from '../../lib/weather/store';
 import { setLanguage } from '../../i18n';
 import { isNative } from '../../lib/native';
+import { UpdateSection } from '../../components/Updates';
 
 function Section({ title, icon, children, id }) {
   return (
@@ -157,6 +158,8 @@ export default function Settings() {
           </Section>
 
           <WeatherSettings />
+
+          <UpdateSection Section={Section} Item={Item} />
 
           <Section title={t('settings.security')} icon="lock">
             <LinkItem icon="key" label={t('settings.changePassword')} onClick={() => setModal('password')} />

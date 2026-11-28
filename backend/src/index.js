@@ -38,6 +38,14 @@ app.use(cookieParser());
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'quarc-appointment-backend' }));
 
+// The installed apps (Android, desktop) ask this on start: below MIN_APP_VERSION
+// they show "Update required" instead of running against a server they no
+// longer fit. Empty = no requirement. Public: nothing secret in it.
+app.get('/api/app', (_req, res) => {
+  const min = String(process.env.MIN_APP_VERSION || '').trim().replace(/^v/, '');
+  res.json({ minVersion: /^\d+\.\d+\.\d+$/.test(min) ? min : null });
+});
+
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/sync', requireAuth, require('./routes/sync'));
 app.use('/api/doctor', requireDoctor, require('./routes/doctor'));

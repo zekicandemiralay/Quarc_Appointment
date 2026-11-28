@@ -73,6 +73,7 @@ No `ADMIN_PASSWORD`? It is printed once: `docker compose logs backend | grep -A3
 | `ACTIVATION_DAYS` | `14` | How long a first-sign-in / reset code is valid |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | empty | Web Push; without them notifications still work in the app and on Android |
 | `CORS_ORIGINS` | empty | Extra origins allowed to call the API with the session (the app's own address and the Android app are always allowed) |
+| `MIN_APP_VERSION` | empty | Oldest Android / desktop version that still works with the server (e.g. `1.2.0`); older apps show **Update required** |
 
 ### Updating, backup, restore
 
@@ -116,6 +117,8 @@ code**: username, then the 6 digits) → sets a password → fills in their info
 They accept in their app; until then you see only the username.
 
 **Forgotten password**: open the patient → **Reset password** → give them the new QR/code.
+
+**Updates**: the Android and desktop apps check the latest GitHub release on start (and every 6 h) and show an **Update available** bar; **Install** downloads the APK and opens Android's installer, or downloads the Windows installer (Mac/Linux: the download page). Settings → Updates shows the installed and latest version. When a server change breaks older apps, set `MIN_APP_VERSION` in `.env` and run `docker compose up -d backend`: older apps then show **Update required** until updated. The web version is always current.
 
 **Notifications**: allow them when asked (Settings → Notifications). On Android the app checks in
 the background about every 15 minutes (and instantly while open); the desktop app shows them

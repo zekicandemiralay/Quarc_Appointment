@@ -562,21 +562,66 @@
     "channelImportant": "Important (cancellations)",
     "channelUpdates": "Updates",
     "channelReminders": "Appointment reminders",
-    "appt_created": { "title": "New appointment", "body": "{{doctor}} · {{when}}" },
-    "appt_cancelled_by_patient": { "title": "Appointment cancelled", "body": "{{patient}} cancelled {{when}}{{reason}}" },
-    "appt_cancelled_by_doctor": { "title": "Appointment cancelled", "body": "{{doctor}} cancelled your appointment on {{when}}{{reason}}" },
-    "appt_deleted": { "title": "Appointment removed", "body": "{{doctor}} removed your appointment on {{when}}" },
-    "appt_restored": { "title": "Appointment reinstated", "body": "{{doctor}} · {{when}}" },
-    "appt_moved": { "title": "Appointment moved", "body": "{{doctor}} · now {{when}}" },
-    "appt_note": { "title": "New note on an appointment", "body": "{{author}}: {{excerpt}}" },
-    "note_shared": { "title": "New note from your doctor", "body": "{{doctor}}: {{title}}" },
-    "plan_created": { "title": "New treatment plan", "body": "{{doctor}}: {{title}}" },
-    "payplan_created": { "title": "New payment plan", "body": "{{doctor}}: {{title}}" },
-    "payment_received": { "title": "Payment recorded", "body": "{{amount}} · {{title}}" },
-    "link_request": { "title": "A doctor wants to add you", "body": "{{doctor}} wants to add you as a patient" },
-    "link_accepted": { "title": "Request accepted", "body": "{{patient}} accepted your request" },
-    "link_declined": { "title": "Request declined", "body": "{{patient}} declined your request" },
-    "patient_activated": { "title": "Patient signed in", "body": "{{patient}} activated their account" }
+    "appt_created": {
+      "title": "New appointment",
+      "body": "{{doctor}} · {{when}}"
+    },
+    "appt_cancelled_by_patient": {
+      "title": "Appointment cancelled",
+      "body": "{{patient}} cancelled {{when}}{{reason}}"
+    },
+    "appt_cancelled_by_doctor": {
+      "title": "Appointment cancelled",
+      "body": "{{doctor}} cancelled your appointment on {{when}}{{reason}}"
+    },
+    "appt_deleted": {
+      "title": "Appointment removed",
+      "body": "{{doctor}} removed your appointment on {{when}}"
+    },
+    "appt_restored": {
+      "title": "Appointment reinstated",
+      "body": "{{doctor}} · {{when}}"
+    },
+    "appt_moved": {
+      "title": "Appointment moved",
+      "body": "{{doctor}} · now {{when}}"
+    },
+    "appt_note": {
+      "title": "New note on an appointment",
+      "body": "{{author}}: {{excerpt}}"
+    },
+    "note_shared": {
+      "title": "New note from your doctor",
+      "body": "{{doctor}}: {{title}}"
+    },
+    "plan_created": {
+      "title": "New treatment plan",
+      "body": "{{doctor}}: {{title}}"
+    },
+    "payplan_created": {
+      "title": "New payment plan",
+      "body": "{{doctor}}: {{title}}"
+    },
+    "payment_received": {
+      "title": "Payment recorded",
+      "body": "{{amount}} · {{title}}"
+    },
+    "link_request": {
+      "title": "A doctor wants to add you",
+      "body": "{{doctor}} wants to add you as a patient"
+    },
+    "link_accepted": {
+      "title": "Request accepted",
+      "body": "{{patient}} accepted your request"
+    },
+    "link_declined": {
+      "title": "Request declined",
+      "body": "{{patient}} declined your request"
+    },
+    "patient_activated": {
+      "title": "Patient signed in",
+      "body": "{{patient}} activated their account"
+    }
   },
   "reminders": {
     "title": "Reminder: {{title}}",
@@ -697,5 +742,24 @@
     "thunderstormHail": "Thunderstorm with hail",
     "thunderstormHailHeavy": "Severe thunderstorm",
     "unknown": "Unknown"
+  },
+  "updates": {
+    "title": "Updates",
+    "available": "Update available — v{{version}}",
+    "installNow": "Install",
+    "install": "Install update",
+    "installVersion": "Install v{{version}}",
+    "installed": "Installed",
+    "latest": "Latest",
+    "upToDate": "You have the latest version",
+    "checking": "Checking for updates…",
+    "checkAgain": "Check again",
+    "error": "Couldn’t check for updates (no connection to GitHub).",
+    "downloadingHint": "Downloading the update — Android will ask you to install it when it’s done.",
+    "webAlwaysCurrent": "The web version is always the latest. Apps for Android, Windows, macOS and Linux are on the download page.",
+    "getApps": "Download the apps",
+    "requiredTitle": "Update required",
+    "requiredBody": "This version ({{current}}) no longer works with the server. Update the app to keep using it.",
+    "checkAgainDone": "I already updated — check again"
   }
 }

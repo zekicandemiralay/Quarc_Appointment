@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Our own plugin (background notification check); must be registered before super.onCreate.
         registerPlugin(QuarcNotifyPlugin.class);
+        registerPlugin(UpdaterPlugin.class); // in-app update: download the release APK, open the installer
         super.onCreate(savedInstanceState);
     }
 }

@@ -70,4 +70,5 @@ npm test` (18 browser checks; screenshots in `tests/out` or `$E2E_OUT`; `E2E_DEB
   `__TAURI__.notification` (no Web Push in WebView2). Local builds: put `CARGO_TARGET_DIR` outside Proton Drive.
 - Android signing key: `mobile/quarc-appointment.keystore`, password `mobile/keystore-password.txt` (git-ignored),
   repo secrets `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD`. Never regenerate it.
+- **Updates** (`lib/updates.js`, `components/Updates.jsx`): banner + Settings section from GitHub releases/latest (Android: `UpdaterPlugin.java` downloads the APK and opens the installer; desktop: opens the installer/release page). "Update required" comes from this app's OWN server (`GET /api/app` → `MIN_APP_VERSION`), not from Quarc Store — the app stays standalone; fails open when offline.
 - Release = push a `v*` tag; `release.yml` builds desktop (4 targets) + APK into one release.

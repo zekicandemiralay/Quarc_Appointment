@@ -163,6 +163,8 @@ async function main() {
         ADMIN_PASSWORD: 'admin-pass-1',
         SECURE_COOKIE: 'false',
         PUBLIC_URL: WEB,
+        // Only the "installed app" check below is affected: web pages are never blocked.
+        MIN_APP_VERSION: '1.0.0',
       },
     },
     /listening on/
@@ -467,6 +469,65 @@ async function main() {
     await doc.evaluate(() => window.dispatchEvent(new Event('online')));
     await pat.goto(`${WEB}/records?tab=notes`, { waitUntil: 'load' });
     await waitText(pat, 'Written offline', 15000);
+  });
+
+  await check('installed apps: "update required" below the minimum, the update banner otherwise', async () => {
+    // Pose as the desktop app (what Tauri puts on window.__TAURI__) at a given version,
+    // and answer GitHub's "latest release" ourselves so the test doesn't depend on it.
+    const ctx = await browser.createBrowserContext();
+    const desk = await ctx.newPage();
+    await desk.setViewport({ width: 1280, height: 800 });
+    watch(desk, 'desktop');
+    pages.desktop = desk;
+    await desk.evaluateOnNewDocument(() => {
+      window.__opened = [];
+      window.__TAURI__ = {
+        app: { getVersion: async () => localStorage.getItem('fake_version') || '0.9.0' },
+        notification: { isPermissionGranted: async () => true, requestPermission: async () => 'granted', sendNotification: () => {} },
+        shell: { open: async (u) => window.__opened.push(u) },
+      };
+    });
+    await desk.setRequestInterception(true);
+    desk.on('request', (r) => {
+      if (r.url().startsWith('https://api.github.com/repos/zekicandemiralay/Quarc_Appointment/releases/latest')) {
+        r.respond({
+          status: 200,
+          contentType: 'application/json',
+          headers: { 'Access-Control-Allow-Origin': '*' },
+          body: JSON.stringify({
+            tag_name: 'v1.0.5',
+            html_url: 'https://github.com/zekicandemiralay/Quarc_Appointment/releases/tag/v1.0.5',
+            assets: [{ name: 'Quarc.Appointment_1.0.5_x64-setup.exe', browser_download_url: 'https://example.test/setup.exe' }],
+          }),
+        });
+      } else r.continue();
+    });
+
+    // 0.9.0 < MIN_APP_VERSION 1.0.0: blocked, with an Update button (Turkish: a fresh device).
+    await desk.goto(`${WEB}/welcome`, { waitUntil: 'load' });
+    await waitText(desk, 'Güncelleme gerekli', 15000);
+    await shot(desk, '21-desktop-update-required');
+    await click(desk, X('//button[normalize-space()="v1.0.5 sürümünü yükle"]'));
+    await desk.waitForFunction(() => window.__opened.length > 0, { timeout: 5000 });
+
+    // 1.0.2: allowed, but a newer release exists → banner inside the app.
+    await desk.evaluate(() => localStorage.setItem('fake_version', '1.0.2'));
+    await desk.reload({ waitUntil: 'load' });
+    await noText(desk, 'Güncelleme gerekli');
+    await click(desk, tab('Doktor'));
+    await type(desk, field('Kullanıcı adı'), 'admin');
+    await type(desk, field('Şifre'), 'admin-pass-1');
+    await click(desk, btn('Giriş yap'));
+    await waitText(desk, 'Güncelleme var — v1.0.5', 20000);
+    await shot(desk, '22-desktop-update-banner');
+    const before = await desk.evaluate(() => window.__opened.length);
+    await click(desk, X('//button[normalize-space()="Yükle"]'));
+    await desk.waitForFunction((n) => window.__opened.length > n, { timeout: 5000 }, before);
+    await desk.goto(`${WEB}/settings`, { waitUntil: 'load' });
+    await waitText(desk, 'Yüklü sürüm');
+    await waitText(desk, 'v1.0.2');
+    delete pages.desktop;
+    await ctx.close();
   });
 
   await browser.close();

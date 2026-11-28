@@ -7,6 +7,7 @@ import { useSyncStore, syncNow } from '../lib/sync';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { doctorName, patientName } from '../lib/people';
+import { UpdateBanner } from './Updates';
 
 function useNav() {
   const { t } = useTranslation();
@@ -160,7 +161,10 @@ export default function AppShell({ children }) {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+        <UpdateBanner />
+        {children}
+      </div>
 
       {/* Tab bar (phones) */}
       <nav
