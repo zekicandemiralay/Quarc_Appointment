@@ -105,7 +105,18 @@ async function type(page, selector, text) {
 }
 async function click(page, selector, timeout = 8000) {
   const el = await page.waitForSelector(selector, { visible: true, timeout });
-  await el.click();
+  // Sheets slide in: while one is still moving (slower CI machines catch it mid-way) Puppeteer
+  // can't find a point to click. Give it a moment and retry; finally click it directly.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      await el.click();
+      return;
+    } catch (e) {
+      if (!/not clickable|not an Element|detached/i.test(e.message)) throw e;
+      await pause(250);
+    }
+  }
+  await el.evaluate((node) => node.click());
 }
 // Case-insensitive: section titles are upper-cased by CSS, and innerText returns them that way.
 const waitText = (page, text, timeout = 10000) =>
