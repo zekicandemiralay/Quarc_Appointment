@@ -12,6 +12,7 @@ import Icon from '../components/Icons';
 import { CURRENCIES } from '../lib/money';
 import { useSyncStore } from '../lib/sync';
 import { setupDone } from '../store/setupStore';
+import { serverIso } from '../lib/clock';
 
 /** First run after activation: the account fills in who they are. */
 export default function Setup() {
@@ -64,7 +65,7 @@ function PatientSetup() {
 
   async function save(changed) {
     setBusy(true);
-    await saveProfile('patient', me.id, { ...changed, completed_at: new Date().toISOString() });
+    await saveProfile('patient', me.id, { ...changed, completed_at: serverIso() });
     setBusy(false);
     toast(t('setup.done'), { kind: 'success' });
     setupDone();

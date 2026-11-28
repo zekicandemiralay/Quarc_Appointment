@@ -79,7 +79,56 @@ const BASE_SCHEMA = `
     created_at INTEGER NOT NULL,
     last_used_at INTEGER
   );
+
+  -- Small server-wide settings (JSON values): the KVKK data-controller details and texts.
+  CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+  -- KVKK: proof that a patient was informed (notice) and gave explicit consent
+  -- (health), for which version of the texts, and when it was withdrawn.
+  CREATE TABLE IF NOT EXISTS consents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT NOT NULL,
+    kind TEXT NOT NULL,              -- notice | health
+    version INTEGER NOT NULL,
+    given_at TEXT NOT NULL,
+    withdrawn_at TEXT,
+    ip TEXT,
+    device TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_consents_account ON consents(account_id);
+
+  -- Who opened or changed what, when (and sign-ins, resets, admin actions).
+  -- Field VALUES are never stored here, only which fields changed.
+  CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT NOT NULL,
+    actor_id TEXT,
+    actor_kind TEXT,
+    action TEXT NOT NULL,
+    patient_id TEXT,
+    target TEXT,
+    details TEXT NOT NULL DEFAULT '{}',
+    ip TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at);
+  CREATE INDEX IF NOT EXISTS idx_audit_patient ON audit_log(patient_id, at);
+  CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_log(actor_id, at);
+
+  -- One-time links for a patient's data download (KVKK).
+  CREATE TABLE IF NOT EXISTS export_tokens (
+    token_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
 `;
+
+// Columns added to base tables after a database was created.
+const BASE_COLUMNS = {
+  accounts: {
+    summary_time: "TEXT NOT NULL DEFAULT '07:30'", // doctors: daily summary at HH:MM local time ('' = off)
+    summary_sent_on: "TEXT NOT NULL DEFAULT ''", // local date the last summary went out
+  },
+};
 
 function tableSql(name, spec) {
   const cols = [
@@ -97,6 +146,10 @@ function tableSql(name, spec) {
 function initDb() {
   const d = getDb();
   d.exec(BASE_SCHEMA);
+  for (const [table, cols] of Object.entries(BASE_COLUMNS)) {
+    const have = new Set(d.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const [col, sql] of Object.entries(cols)) if (!have.has(col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${sql}`);
+  }
   for (const [name, spec] of Object.entries(TABLES)) {
     d.exec(tableSql(name, spec));
     // Columns added to the spec after a database was created.

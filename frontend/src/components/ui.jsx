@@ -391,10 +391,33 @@ function useScrollLock(active) {
  * Dialog: a bottom sheet on phones, a centred card on larger screens.
  * Escape and the backdrop close it (unless `dismissable` is false).
  */
+// Open dialogs, newest last: Android's back button closes the top one
+// (closeTopModal), whichever component opened it.
+const modalStack = [];
+
+/** Close the top-most open dialog. False when none is open. */
+export function closeTopModal() {
+  const top = modalStack[modalStack.length - 1];
+  if (!top) return false;
+  top.current?.(); // a dialog that can't be dismissed (busy) swallows the press
+  return true;
+}
+
 export function Modal({ open, onClose, title, children, footer, size = 'md', dismissable = true, className = '', bodyClassName = '' }) {
   const { t } = useTranslation();
   const panel = useRef(null);
+  const closeRef = useRef(null);
+  closeRef.current = dismissable ? onClose : null;
   useScrollLock(open);
+  useEffect(() => {
+    if (!open) return undefined;
+    const entry = closeRef;
+    modalStack.push(entry);
+    return () => {
+      const i = modalStack.lastIndexOf(entry);
+      if (i >= 0) modalStack.splice(i, 1);
+    };
+  }, [open]);
   useEffect(() => {
     if (!open || !dismissable) return undefined;
     const onKey = (e) => e.key === 'Escape' && onClose?.();

@@ -13,6 +13,8 @@ const DEFAULTS = {
   notifications: true,
   // Patient: reminders before each appointment, in minutes (system notifications on Android, in-app elsewhere)
   reminders: [1440, 120],
+  // Doctor: reminders before each of their appointments, in minutes ([] = none)
+  doctorReminders: [15],
   selectedDoctor: 'all', // patient: which doctor's records the home screen shows
   // Weather
   weatherEnabled: true,

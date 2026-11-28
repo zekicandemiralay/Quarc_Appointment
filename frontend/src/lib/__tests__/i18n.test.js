@@ -26,6 +26,26 @@ const DYNAMIC = {
   'treatment.status': ['planned', 'in_progress', 'completed', 'cancelled'],
   'editor.types': ['examination', 'control', 'treatment', 'consultation', 'procedure', 'followUp'],
   'patient.tabs': ['overview', 'appointments', 'notes', 'treatment', 'payments'],
+  'admin.tab': ['doctors', 'patients', 'audit', 'kvkk'],
+  'kvkk.c': ['name', 'address', 'phone', 'email', 'kep'],
+  'kvkk.t': ['notice_tr', 'notice_en', 'consent_tr', 'consent_en'],
+  'audit.op': ['create', 'delete'],
+  'audit.section': ['patient', 'overview', 'appointments', 'notes', 'treatment', 'payments', 'appointment'],
+  'audit.table': ['appointments', 'appointment_notes', 'patient_notes', 'treatment_plans', 'treatment_items', 'payment_plans', 'payments', 'patient_profiles', 'doctor_profiles', 'clinics', 'links'],
+  // Every audit action the server writes (backend: audit(... action ...)).
+  'audit.action': [
+    'record_view', 'record_change', 'login', 'login_failed', 'logout', 'password_reset', 'password_change', 'password_set',
+    'code_renewed', 'activated', 'consent_given', 'consent_withdrawn', 'deletion_request', 'data_export', 'patient_created',
+    'doctor_created', 'link_request', 'link_accepted', 'link_declined', 'account_disabled', 'account_enabled', 'admin_granted',
+    'admin_revoked', 'privacy_settings',
+  ],
+  // Every error code the server sends (backend: code: '...').
+  errors: [
+    'unauthenticated', 'forbidden', 'admin_only', 'consent_required', 'not_found', 'too_large', 'invalid', 'server_error',
+    'invalid_username', 'taken', 'disabled', 'not_pending', 'already_linked', 'already_requested', 'own_account', 'last_admin',
+    'required', 'rate_limited', 'invalid_login', 'pending', 'wrong_kind', 'short', 'too_long', 'wrong_password', 'code_format',
+    'no_match', 'expired', 'version_changed', 'network', 'unknown',
+  ],
 };
 const NOTIF_KINDS = [
   'appt_created',
@@ -43,6 +63,9 @@ const NOTIF_KINDS = [
   'link_accepted',
   'link_declined',
   'patient_activated',
+  'daily_summary',
+  'consent_withdrawn',
+  'deletion_request',
 ];
 // Keys chosen with a ternary inside t(...), which the scan below can't see.
 const INDIRECT = [
@@ -77,6 +100,23 @@ describe('translations', () => {
     for (const k of NOTIF_KINDS) used.add(`notif.${k}.title`).add(`notif.${k}.body`);
     const missing = [...used].filter((k) => !has(enKeys, k) || !has(trKeys, k));
     expect(missing).toEqual([]);
+  });
+
+  it('every error code and audit action the server can send has a text', () => {
+    const backend = path.resolve(SRC, '../../backend/src');
+    const files = (dir) =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? files(path.join(dir, d.name)) : d.name.endsWith('.js') ? [path.join(dir, d.name)] : []));
+    const codes = new Set();
+    const actions = new Set();
+    for (const f of files(backend)) {
+      const text = fs.readFileSync(f, 'utf8');
+      for (const m of text.matchAll(/\bcode: (?:[^,}\n]*\? )?'([a-z_]+)'(?: : '([a-z_]+)')?/g)) codes.add(m[1]).add(m[2] || m[1]);
+      // action: 'x' · action: cond ? 'x' : 'y' · log('x') · log(cond ? 'x' : 'y')
+      for (const m of text.matchAll(/\b(?:action: |log\()(?:[^,}\n]*\? )?'([a-z_]+)'(?: : '([a-z_]+)')?/g)) actions.add(m[1]).add(m[2] || m[1]);
+    }
+    expect(actions.has('password_reset') && actions.has('admin_granted') && codes.has('admin_only')).toBe(true); // the scan works
+    for (const c of codes) expect(DYNAMIC.errors, `error code ${c}`).toContain(c);
+    for (const a of actions) expect(DYNAMIC['audit.action'], `audit action ${a}`).toContain(a);
   });
 
   it('plural keys come in pairs', () => {

@@ -4,6 +4,8 @@ import useAuthStore from './store/authStore';
 import useSettings, { applyTheme } from './store/settingsStore';
 import useUi, { toast } from './store/uiStore';
 import useSetupStore, { watchSetup } from './store/setupStore';
+import usePrivacy, { consentRequired, loadPrivacy, resetPrivacy } from './store/privacyStore';
+import { flushViews } from './lib/auditViews';
 import { setSyncHooks, startSyncLoop } from './lib/sync';
 import { api } from './lib/api';
 import { plugin } from './lib/native';
@@ -23,10 +25,11 @@ import AppointmentEditor from './components/AppointmentEditor';
 import { ConfirmDialog, Toasts } from './components/Dialogs';
 import { RequiredUpdateGate } from './components/Updates';
 import { startUpdateChecks } from './lib/updates';
-import { Spinner } from './components/ui';
+import { Spinner, closeTopModal } from './components/ui';
 import Welcome from './pages/Welcome';
 import Activate from './pages/Activate';
 import Setup from './pages/Setup';
+import Consent from './pages/Consent';
 import PatientHome from './pages/patient/PatientHome';
 import Records from './pages/patient/Records';
 import DoctorHome from './pages/doctor/DoctorHome';
@@ -48,15 +51,23 @@ function Splash() {
 }
 
 /**
- * Signed-in screens. A patient who hasn't filled in their information yet
- * (or a doctor without a name) is sent to /setup first.
+ * Signed-in screens. A patient first consents to the KVKK texts (/consent);
+ * a patient who hasn't filled in their information yet (or a doctor without
+ * a name) is then sent to /setup.
  */
 function Protected({ children, kind, admin, bare }) {
   const user = useAuthStore((s) => s.user);
   const loading = useAuthStore((s) => s.loading);
   const location = useLocation();
   const needsSetup = useSetupStore((s) => s.needs);
+  const privacy = usePrivacy();
   if (!user) return loading ? <Splash /> : <Navigate to="/welcome" replace />;
+  const onConsent = location.pathname === '/consent';
+  if (user.kind === 'patient') {
+    if (!privacy.known) return <Splash />;
+    if (privacy.needs && !onConsent) return <Navigate to="/consent" replace />;
+  }
+  if (onConsent) return children;
   if (kind && user.kind !== kind) return <Navigate to="/" replace />;
   if (admin && !user.is_admin) return <Navigate to="/settings" replace />;
   if (needsSetup && location.pathname !== '/setup') return <Navigate to="/setup" replace />;
@@ -95,13 +106,15 @@ export default function App() {
     return () => mq.removeEventListener('change', on);
   }, [theme]);
 
-  // Android: the hardware back button closes a sheet first, then goes back.
+  // Android: the hardware back button closes the top-most dialog first (any
+  // dialog: confirm, sheet, editor, a picker, a form), then goes back.
   useEffect(() => {
     const App = plugin('App');
     if (!App) return undefined;
     const sub = App.addListener('backButton', ({ canGoBack }) => {
       const ui = useUi.getState();
       if (ui.confirm) return ui.answer(false);
+      if (closeTopModal()) return undefined;
       if (ui.editor) return ui.closeEditor();
       if (ui.appointmentId) return ui.closeAppointment();
       if (canGoBack) window.history.back();
@@ -115,7 +128,11 @@ export default function App() {
 
   // Everything that runs while signed in.
   useEffect(() => {
-    if (!user) return undefined;
+    if (!user) {
+      resetPrivacy();
+      return undefined;
+    }
+    loadPrivacy(user).catch(() => {});
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const sendPrefs = (lang) => api('/api/auth/prefs', { method: 'POST', body: { lang, tz } }).catch(() => {});
     sendPrefs(i18n.language?.startsWith('tr') ? 'tr' : 'en');
@@ -127,6 +144,8 @@ export default function App() {
         scheduleReminders().catch(() => {});
       },
       rejected: () => toast(i18n.t('sync.rejected'), { kind: 'error', duration: 8000 }),
+      consentRequired: () => consentRequired(user),
+      synced: () => flushViews(),
     });
     const stopSetup = watchSetup(user);
     const stopSync = startSyncLoop();
@@ -146,6 +165,7 @@ export default function App() {
       <Routes>
         <Route path="/welcome" element={<Welcome />} />
         <Route path="/activate" element={<Activate />} />
+        <Route path="/consent" element={<Protected bare><Consent /></Protected>} />
         <Route path="/setup" element={<Protected bare><Setup /></Protected>} />
         <Route path="/" element={<Protected><Home /></Protected>} />
         <Route path="/calendar" element={<Protected><CalendarPage /></Protected>} />

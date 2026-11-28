@@ -21,6 +21,20 @@ done
 [ -n "$APP_SECRET" ] && [ ${#APP_SECRET} -ge 32 ] && ok "APP_SECRET is set" || fail "APP_SECRET missing or short (openssl rand -hex 32)"
 [ -n "$VAPID_PUBLIC_KEY" ] && ok "Web Push keys set" || warn "No VAPID keys: no Web Push (in-app and Android notifications still work)"
 
+if [ -n "$BACKUP_KEY" ]; then
+  ok "BACKUP_KEY is set (backups are encrypted)"
+  LAST=$(ls -1t backups/nightly-*.db.enc 2>/dev/null | head -1)
+  if [ -z "$LAST" ]; then
+    warn "No nightly backup yet (the first one runs after ${BACKUP_HOUR_UTC:-1}:00 UTC)"
+  elif [ -n "$(find "$LAST" -mmin -1560 2>/dev/null)" ]; then
+    ok "Latest nightly backup: $(basename "$LAST")"
+  else
+    fail "Latest nightly backup is older than a day: $(basename "$LAST") — see: docker compose logs backend | grep backup"
+  fi
+else
+  fail "BACKUP_KEY missing: no automatic backups (openssl rand -base64 32 → .env, then docker compose up -d backend)"
+fi
+
 CODE=$(curl -sk -o /dev/null -w "%{http_code}" --max-time 5 "$BASE/" || echo 0)
 [ "$CODE" = "200" ] && ok "HTTPS :4010 serves the app" || fail "HTTPS :4010 returned $CODE"
 

@@ -8,9 +8,10 @@ import AddPatientDialog from '../../components/AddPatientDialog';
 import { useDirectory, useOpenPayments, usePatients } from '../../lib/hooks';
 import { ageFrom } from '../../lib/people';
 import { useFmt } from '../../lib/format';
-import { api, isNetworkError } from '../../lib/api';
+import { api } from '../../lib/api';
 import { syncNow } from '../../lib/sync';
 import { ask, toast } from '../../store/uiStore';
+import { errorText } from '../../lib/errors';
 
 export default function Patients() {
   const { t } = useTranslation();
@@ -43,7 +44,7 @@ export default function Patients() {
       await api(`/api/doctor/links/${p.link.id}`, { method: 'DELETE' });
       syncNow();
     } catch (e) {
-      toast(isNetworkError(e) ? t('patients.needsConnection') : e.message, { kind: 'error' });
+      toast(errorText(t, e, t('patients.needsConnection')), { kind: 'error' });
     }
   }
 

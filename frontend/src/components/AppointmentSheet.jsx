@@ -10,12 +10,18 @@ import { useFmt } from '../lib/format';
 import { STATUS_TONE, canPatientCancel, apptColor, minutesBetween } from '../lib/appt';
 import { addAppointmentNote, cancelAppointment, deleteRow, updateRow } from '../lib/data';
 import { useWeatherLookup } from '../lib/weather/store';
+import { recordView } from '../lib/auditViews';
 
 /** The appointment detail sheet (opened from anywhere through uiStore.openAppointment). */
 export default function AppointmentSheet() {
   const id = useUi((s) => s.appointmentId);
   const close = useUi((s) => s.closeAppointment);
   const a = useAppointment(id);
+  const patientId = a && !a.is_deleted ? a.patient_id : null;
+  // KVKK access log (doctors): this appointment of the patient was opened.
+  useEffect(() => {
+    if (patientId) recordView(patientId, 'appointment');
+  }, [id, patientId]);
   if (!id) return null;
   return (
     <Modal open onClose={close} size="lg" title={null} bodyClassName="!pt-0">

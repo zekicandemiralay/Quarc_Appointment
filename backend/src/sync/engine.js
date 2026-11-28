@@ -21,6 +21,7 @@
 const { getDb, nextSeq, nowIso, getEpoch } = require('../db');
 const { TABLES, TABLE_NAMES } = require('./tables');
 const { check, validId, validIso } = require('./fields');
+const { audit } = require('../lib/audit');
 
 const PAGE_LIMIT = 1000;
 const MAX_MUTATIONS = 500;
@@ -95,12 +96,13 @@ function makeEffects() {
   return { affected: new Set(), notifications: [] };
 }
 
-function makeCtx(db, user, effects) {
+function makeCtx(db, user, effects, ip = null) {
   const now = Date.now();
   const ctx = {
     db,
     user,
     now,
+    ip,
     affect(idsList) {
       for (const id of idsList) if (id) effects.affected.add(id);
     },
@@ -117,6 +119,19 @@ function makeCtx(db, user, effects) {
     },
   };
   return ctx;
+}
+
+/** One audit entry per synced change: table, row and WHICH fields — never their values. */
+function auditChange(ctx, table, row, op, fields) {
+  if (table === 'notifications') return; // marking one's own notifications read isn't record access
+  audit(ctx.db, {
+    actor: ctx.user ? { id: ctx.user.id, kind: ctx.user.kind } : null,
+    action: 'record_change',
+    patientId: table === 'patient_profiles' ? row.id : row.patient_id || null,
+    target: `${table}:${row.id}`,
+    details: { table, op, fields },
+    ip: ctx.ip,
+  });
 }
 
 function createNotification(db, recipientId, kind, params, priority, actorId) {
@@ -216,6 +231,7 @@ function applyOne(db, user, m, ctx) {
     row.fts = JSON.stringify(fts);
     insertRow(db, table, row);
     spec.afterWrite?.(ctx, null, row);
+    auditChange(ctx, table, row, 'create', Object.keys(fts));
     ctx.affect(spec.audience(db, row));
     return { ...base, status: 'ok', row: outRow(user, table, row) };
   }
@@ -230,6 +246,7 @@ function applyOne(db, user, m, ctx) {
   const next = { ...existing };
   let applied = 0;
   let refused = 0;
+  const changed = [];
   for (const [f, v] of Object.entries(fields)) {
     let value;
     if (f === 'is_deleted') {
@@ -253,6 +270,7 @@ function applyOne(db, user, m, ctx) {
     next[f] = value;
     fts[f] = ts;
     applied++;
+    if (f !== 'is_deleted') changed.push(f);
   }
   if (!applied) {
     return { ...base, status: refused ? 'forbidden' : 'stale', row: outRow(user, table, existing) };
@@ -265,6 +283,7 @@ function applyOne(db, user, m, ctx) {
   next.fts = JSON.stringify(fts);
   updateRow(db, table, next);
   spec.afterWrite?.(ctx, existing, next);
+  auditChange(ctx, table, next, next.is_deleted && !existing.is_deleted ? 'delete' : 'update', changed);
   ctx.affect(spec.audience(db, next));
   return { ...base, status: 'ok', row: outRow(user, table, next) };
 }
@@ -279,7 +298,7 @@ function canRead(db, user, table, row) {
  * its children). Each mutation runs in its own savepoint: one that fails is
  * reported and the rest of the batch still applies.
  */
-function push(user, mutations) {
+function push(user, mutations, opts = {}) {
   const db = getDb();
   const list = Array.isArray(mutations) ? mutations.slice(0, MAX_MUTATIONS) : [];
   const effects = makeEffects();
@@ -287,7 +306,7 @@ function push(user, mutations) {
   db.transaction(() => {
     for (const m of list) {
       const local = makeEffects();
-      const ctx = makeCtx(db, user, local);
+      const ctx = makeCtx(db, user, local, opts.ip || null);
       try {
         const result = db.transaction(() => applyOne(db, user, m, ctx))();
         results.push(result);
@@ -303,10 +322,10 @@ function push(user, mutations) {
 }
 
 /** Run server-side writes (API actions) with the same side-effect handling. */
-function runServerWrite(user, fn) {
+function runServerWrite(user, fn, opts = {}) {
   const db = getDb();
   const effects = makeEffects();
-  const ctx = makeCtx(db, user, effects);
+  const ctx = makeCtx(db, user, effects, opts.ip || null);
   const result = db.transaction(() => fn(ctx))();
   return { result, effects };
 }

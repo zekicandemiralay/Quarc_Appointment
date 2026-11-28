@@ -16,6 +16,7 @@ let base;
 let online = true;
 let serverDown = false;
 let deviceCookie = '';
+let serverAhead = 0; // ms the server's clock is ahead of this device's
 const realFetch = globalThis.fetch;
 
 async function http(method, url, body, cookie) {
@@ -29,6 +30,11 @@ async function http(method, url, body, cookie) {
 }
 const login = async (username, password, kind) => (await http('POST', '/api/auth/login', { username, password, kind })).cookie;
 const activate = async (username, code, password) => (await http('POST', '/api/auth/activation/complete', { username, code, password })).cookie;
+/** A patient accepts the current KVKK texts (their records are served only after that). */
+async function consent(cookie) {
+  const texts = await http('GET', '/api/privacy', undefined, cookie);
+  await http('POST', '/api/privacy/consent', { version: texts.data.version }, cookie);
+}
 const mut = (table, id, fields, ts = new Date().toISOString()) => ({ table, id, fields, fts: Object.fromEntries(Object.keys(fields).map((k) => [k, ts])) });
 
 const S = {};
@@ -44,9 +50,14 @@ beforeAll(async () => {
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   Object.defineProperty(globalThis.navigator, 'onLine', { get: () => online, configurable: true });
-  globalThis.fetch = (url, opts = {}) => {
-    if (serverDown || !online) return Promise.reject(new TypeError('fetch failed'));
-    return realFetch(base + url, { ...opts, headers: { ...(opts.headers || {}), Cookie: deviceCookie } });
+  globalThis.fetch = async (url, opts = {}) => {
+    if (serverDown || !online) throw new TypeError('fetch failed');
+    const res = await realFetch(base + url, { ...opts, headers: { ...(opts.headers || {}), Cookie: deviceCookie } });
+    if (!serverAhead || !url.startsWith('/api/sync/')) return res;
+    // This device's clock is behind the server's: the server's "now" says so.
+    const body = await res.json();
+    if (typeof body?.now === 'number') body.now += serverAhead;
+    return new Response(JSON.stringify(body), { status: res.status, headers: res.headers });
   };
 
   // A doctor (this device) with one patient.
@@ -54,6 +65,7 @@ beforeAll(async () => {
   const p = await http('POST', '/api/doctor/patients', { username: 'ali.veli', first_name: 'Ali' }, S.doctor);
   S.patientId = p.data.patient_id;
   S.patient = await activate('ali.veli', p.data.activation.code, 'patient-pass-1');
+  await consent(S.patient);
   const me = await http('GET', '/api/auth/me', undefined, S.doctor);
   S.doctorId = me.data.id;
   deviceCookie = S.doctor;
@@ -209,5 +221,45 @@ describe('offline-first sync', async () => {
     expect(await db.appointments.get('ghost-appointment-1')).toBeUndefined();
     expect(await db.appointments.get(S.appt)).toBeTruthy();
     expect(await getMeta('epoch')).not.toBe('some-older-server');
+  });
+
+  it('a patient who has not consented yet: sync asks for it instead of failing', async () => {
+    const p = await http('POST', '/api/doctor/patients', { username: 'zeynep.ak', first_name: 'Zeynep' }, S.doctor);
+    const cookie = await activate('zeynep.ak', p.data.activation.code, 'patient-pass-2');
+    const me = await http('GET', '/api/auth/me', undefined, cookie);
+    deviceCookie = cookie;
+    await adoptAccount(me.data.id);
+    S.pat2 = me.data.id;
+    let asked = 0;
+    setSyncHooks({ consentRequired: () => asked++ });
+    await syncNow();
+    expect(useSyncStore.getState().status).toBe('consent');
+    expect(asked).toBe(1);
+    expect(await db.patient_profiles.get(S.pat2)).toBeUndefined(); // nothing served
+    await consent(cookie);
+    await syncNow();
+    expect(useSyncStore.getState().status).toBe('idle');
+    expect((await db.patient_profiles.get(S.pat2)).first_name).toBe('Zeynep');
+  });
+
+  it('edit times follow the server clock, not a wrong device clock', async () => {
+    const { clockOffset } = await import('../clock');
+    serverAhead = 3 * 3600 * 1000; // this phone's clock is 3 hours behind
+    try {
+      await syncNow();
+      expect(Math.abs(clockOffset() - serverAhead)).toBeLessThan(5000);
+      await data.saveProfile('patient', S.pat2, { phone: '05551112233' });
+      const queued = await db.outbox.get(`patient_profiles:${S.pat2}`);
+      // Stamped with the server's time, not the phone's.
+      expect(Math.abs(Date.parse(queued.fts.phone) - (Date.now() + serverAhead))).toBeLessThan(5000);
+      await syncNow();
+      expect(await db.outbox.count()).toBe(0);
+      const row = (await serverRows('patient_profiles', deviceCookie)).find((r) => r.id === S.pat2);
+      expect(row.phone).toBe('05551112233');
+    } finally {
+      serverAhead = 0;
+    }
+    await syncNow();
+    expect(clockOffset()).toBe(0);
   });
 });

@@ -13,7 +13,12 @@ on:
   workflow_dispatch:
 
 jobs:
+  # All tests (and the Docker build) first: a red build never becomes a release.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   create-release:
+    needs: tests
     permissions:
       contents: write
     runs-on: ubuntu-22.04

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, Page } from '../../components/AppShell';
@@ -14,7 +14,9 @@ import { useClinics, useDirectory, useMe, useNoteCounts, usePatient, usePatientA
 import { ageFrom } from '../../lib/people';
 import { useFmt } from '../../lib/format';
 import { saveProfile, updateRow } from '../../lib/data';
-import { api, isNetworkError } from '../../lib/api';
+import { api } from '../../lib/api';
+import { errorText } from '../../lib/errors';
+import { recordView } from '../../lib/auditViews';
 import { openExternal } from '../../lib/native';
 import useUi, { ask, toast } from '../../store/uiStore';
 
@@ -29,6 +31,12 @@ export default function PatientDetail() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.includes(params.get('tab')) ? params.get('tab') : 'overview';
   const openEditor = useUi((s) => s.openEditor);
+  const visible = data?.link?.status === 'active';
+
+  // KVKK access log: this doctor looked at this part of the record.
+  useEffect(() => {
+    if (visible) recordView(id, tab);
+  }, [visible, id, tab]);
 
   if (data === undefined) {
     return (
@@ -227,9 +235,14 @@ function Overview({ link, profile, name }) {
   );
 }
 
-/** First sign-in QR while waiting; password reset afterwards. */
+/**
+ * First sign-in QR while waiting. Once the patient has signed in, a new code
+ * is a password reset — only an admin may do that (never the patient's own
+ * doctor, so no doctor can take over a patient's account).
+ */
 function Access({ link, name }) {
   const { t } = useTranslation();
+  const me = useMe();
   const [activation, setActivation] = useState(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -241,7 +254,7 @@ function Access({ link, name }) {
       setActivation(r.activation);
       setOpen(true);
     } catch (e) {
-      toast(isNetworkError(e) ? t('patients.needsConnection') : e.message, { kind: 'error' });
+      toast(errorText(t, e, t('patients.needsConnection')), { kind: 'error' });
     } finally {
       setBusy(false);
     }
@@ -271,10 +284,19 @@ function Access({ link, name }) {
             <Icon name="check-circle" size={18} className="text-emerald-500" />
             {t('access.active')}
           </p>
-          <Button variant="secondary" className="w-full" icon="key" busy={busy} onClick={reset}>
-            {t('access.reset')}
-          </Button>
-          <p className="mt-2 text-xs text-neutral-500">{t('access.resetHint')}</p>
+          {me?.is_admin ? (
+            <>
+              <Button variant="secondary" className="w-full" icon="key" busy={busy} onClick={reset}>
+                {t('access.reset')}
+              </Button>
+              <p className="mt-2 text-xs text-neutral-500">{t('access.resetHint')}</p>
+            </>
+          ) : (
+            <p className="flex items-start gap-2 rounded-xl bg-neutral-50 p-3 text-xs text-neutral-600 dark:bg-neutral-800/60 dark:text-neutral-300" data-testid="reset-admin-only">
+              <Icon name="shield" size={16} className="mt-px flex-shrink-0" />
+              {t('access.adminOnly')}
+            </p>
+          )}
         </>
       )}
       <Modal open={open} onClose={() => setOpen(false)} title={t('access.qrTitle', { name })}>

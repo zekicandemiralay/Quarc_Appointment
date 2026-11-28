@@ -11,6 +11,13 @@ port **4010** (backend 3010, dev 3910, e2e 39920/44183). See README.md for featu
   host, and cookies don't separate by port). Secret is `APP_SECRET`, never the Quarc `JWT_SECRET`.
 - **First sign-in = username + 6-digit code** (QR carries both). Doctor creates patients, admin doctor creates
   doctors. Same flow resets a forgotten password. 6 wrong codes kill a code.
+- **Once a patient has signed in, ONLY admins reset their password** — not even the creator doctor (account
+  takeover). `doctor.js mayIssueCode`: non-admins only while `activated_at` is null; admins via
+  `/api/admin/patients/:id/activation` (Administration → Patients) or the patient page.
+- **KVKK**: patients consent to the notice + explicit consent before any record is served (`requireConsent` on
+  /api/sync and /api/patient → 403 `consent_required` → app shows /consent). Texts in `lib/privacyTexts.js`
+  (bump `DEFAULT_REVISION` when changing them = everyone is asked again); admin's controller details / own texts
+  in `app_settings`. Withdrawing wipes the device's copy. Deletion is a *request* to admins (legal retention).
 - **Notifications without Google**: SSE live, Web Push (VAPID), Android WorkManager poll of `/api/notify/feed`
   with a device token (~15 min). Firebase only if/when going to Google Play.
 - **Adding an existing patient requires the patient's approval** (link `pending` → `active`).
@@ -38,9 +45,29 @@ port **4010** (backend 3010, dev 3910, e2e 39920/44183). See README.md for featu
 - SSE: `lib/sync.js startEvents` closes the stream on `pagehide` (bfcache kept old streams open → 6-connection
   HTTP/1.1 limit → page loads hung). nginx serves HTTP/2 (`http2 on;`) for the same reason.
 
+- **Audit log** (`lib/audit.js`): every synced change (table + field NAMES, never values) from `engine.js
+  auditChange`, record views reported by the app (`lib/auditViews.js` queue → `/api/audit/views`, only for
+  active-link patients), sign-ins, resets, consent, admin actions. Patients see others' entries (Privacy →
+  "who accessed my records"). New action → add its text to `audit.action.*` (the i18n test scans the backend).
+- **Errors carry a `code`** (`errors.*` in i18n, `lib/errors.js errorText`); never show the server's English
+  `error`. New code → add `errors.<code>` (the i18n test scans the backend for `code: '...'`).
+- **Clock skew**: pull/push answers carry `now`; `lib/clock.js` keeps the offset; `data.js stamp()` and other
+  synced timestamps use `serverNow()/serverIso()` — don't write `new Date().toISOString()` into synced rows.
+- **Background jobs** (`index.js`, only when run as main): `lib/maintenance.js prune` daily (sessions,
+  orphan tokens, notifications → tombstones, audit > AUDIT_KEEP_DAYS), `lib/jobs.js` doctors' morning summary
+  (`accounts.summary_time`, default 07:30, tz from prefs), `lib/backup.js` nightly AES-256-GCM backups with
+  `BACKUP_KEY` ("QAB1" format; `src/tools/backupTool.js` backup/restore/decrypt). No key = no nightly backup.
+- Doctors' before-appointment reminders: `settings.doctorReminders` (device), same code path as patients'
+  (`notifications.js upcoming()` by role).
+
 ## Gotchas
 
 - **Never `window.confirm`/`alert`** — use `ask()` from `store/uiStore.js` (ConfirmDialog; supports a text input).
+- Every dialog must be the `Modal` from `ui.jsx`: it registers in a stack so Android's back button closes the
+  top one (`closeTopModal`). A hand-made overlay would be skipped by Back.
+- "Today" in a component: `useToday()` (hooks.js) — the desktop app runs for days; a `useMemo` date goes stale.
+- Python/heredoc edits from the Bash tool can turn `\\` into `\` (a regex `\b` became a backspace once):
+  write scripts to a file with the Write tool first.
 - Grids that hold the weather card's hour strip need `grid-cols-1` / `minmax(0,…)` columns, or the page scrolls
   sideways on phones (the e2e `noSideways` check catches it).
 - Phone toasts are at the TOP (bottom ones covered the note box of an open sheet).
@@ -50,8 +77,10 @@ port **4010** (backend 3010, dev 3910, e2e 39920/44183). See README.md for featu
 
 ## Tests
 
-`cd backend && npm test` (22) · `cd frontend && npm test` (39) · `cd frontend && npm run build && cd ../tests &&
-npm test` (18 browser checks; screenshots in `tests/out` or `$E2E_OUT`; `E2E_DEBUG=1` shows server output).
+`cd backend && npm test` (32) · `cd frontend && npm test` (50) · `cd frontend && npm run build && cd ../tests &&
+npm test` (24 browser checks incl. a doctor on a 360 px phone; screenshots in `tests/out` or `$E2E_OUT`;
+`E2E_DEBUG=1` shows server output). CI also builds both Docker images and runs them together (`tests.yml`
+job `docker`); `release.yml` runs `tests.yml` first (workflow_call). Dockerfiles use `npm ci` (lockfiles).
 
 ## Not done / next
 
@@ -71,4 +100,6 @@ npm test` (18 browser checks; screenshots in `tests/out` or `$E2E_OUT`; `E2E_DEB
 - Android signing key: `mobile/quarc-appointment.keystore`, password `mobile/keystore-password.txt` (git-ignored),
   repo secrets `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD`. Never regenerate it.
 - **Updates** (`lib/updates.js`, `components/Updates.jsx`): banner + Settings section from GitHub releases/latest (Android: `UpdaterPlugin.java` downloads the APK and opens the installer; desktop: opens the installer/release page). "Update required" comes from this app's OWN server (`GET /api/app` → `MIN_APP_VERSION`), not from Quarc Store — the app stays standalone; fails open when offline.
-- Release = push a `v*` tag; `release.yml` builds desktop (4 targets) + APK into one release.
+- Release = push a `v*` tag; `release.yml` runs all tests, then builds desktop (4 targets) + APK into one release.
+- Backups / server move: `backup.sh` / `restore.sh <file.db.enc>` (also old `backup_*/` folders); MIGRATION.md
+  Step 9c (the owner asked for it there). `.env` must travel separately — it holds `BACKUP_KEY`.

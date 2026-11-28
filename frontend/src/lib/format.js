@@ -46,3 +46,7 @@ export function useFmt() {
 export function fmtDateTime(iso, lang) {
   return iso ? format(toDate(iso), 'EEE d MMM · HH:mm', { locale: localeFor(lang) }) : '';
 }
+
+export function fmtTime(iso, lang) {
+  return iso ? format(toDate(iso), 'HH:mm', { locale: localeFor(lang) }) : '';
+}

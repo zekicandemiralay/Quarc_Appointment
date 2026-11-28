@@ -61,6 +61,13 @@ const useAuthStore = create((set, get) => ({
     return true;
   },
 
+  /** Update the cached account (e.g. a setting stored on the server). */
+  patchUser(patch) {
+    const user = { ...get().user, ...patch };
+    localStorage.setItem(KEY, JSON.stringify(user));
+    set({ user });
+  },
+
   /** The server says the session is gone. Local data stays: it syncs again after signing back in. */
   sessionLost() {
     localStorage.removeItem(KEY);

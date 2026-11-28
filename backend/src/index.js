@@ -4,7 +4,10 @@ const cookieParser = require('cookie-parser');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { initDb, getDb, nextSeq, nowIso } = require('./db');
-const { requireAuth, requireDoctor, requirePatient, requireAdmin } = require('./middleware/auth');
+const { requireAuth, requireDoctor, requirePatient, requireAdmin, requireConsent } = require('./middleware/auth');
+const { prune } = require('./lib/maintenance');
+const { startJobs } = require('./lib/jobs');
+const { startNightlyBackups } = require('./lib/backup');
 
 const app = express();
 const PORT = process.env.PORT || 3010;
@@ -47,18 +50,22 @@ app.get('/api/app', (_req, res) => {
 });
 
 app.use('/api/auth', require('./routes/auth'));
-app.use('/api/sync', requireAuth, require('./routes/sync'));
+// Patients' records only after consent to the current KVKK texts (/api/privacy).
+app.use('/api/sync', requireAuth, requireConsent, require('./routes/sync'));
 app.use('/api/doctor', requireDoctor, require('./routes/doctor'));
-app.use('/api/patient', requirePatient, require('./routes/patient'));
+app.use('/api/patient', requirePatient, requireConsent, require('./routes/patient'));
 app.use('/api/admin', requireAdmin, require('./routes/admin'));
 app.use('/api/notify', require('./routes/notify'));
+app.use('/api/privacy', require('./routes/privacy'));
+app.use('/api/audit', requireAuth, require('./routes/audit'));
 
-app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found', code: 'not_found' }));
 
 app.use((err, _req, res, _next) => {
-  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Request too large' });
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Request too large', code: 'too_large' });
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON', code: 'invalid' });
   console.error(err);
-  res.status(500).json({ error: 'Internal error' });
+  res.status(500).json({ error: 'Internal error', code: 'server_error' });
 });
 
 /**
@@ -96,19 +103,23 @@ function ensureAdmin() {
   })();
 }
 
-function pruneSessions() {
-  const db = getDb();
-  const cutoff = Math.floor(Date.now() / 1000) - 30 * 86400;
-  db.prepare('DELETE FROM sessions WHERE revoked_at IS NOT NULL AND revoked_at < ?').run(cutoff);
+function housekeeping() {
+  try {
+    prune();
+  } catch (e) {
+    console.error('housekeeping failed:', e.message);
+  }
 }
 
 initDb();
 ensureAdmin();
-pruneSessions();
-setInterval(pruneSessions, 24 * 3600 * 1000).unref();
 
 if (require.main === module) {
   if (!process.env.APP_SECRET) console.warn('APP_SECRET is not set — using an insecure development secret.');
+  housekeeping();
+  setInterval(housekeeping, 24 * 3600 * 1000).unref();
+  startJobs(); // doctors' morning summaries
+  startNightlyBackups();
   app.listen(PORT, () => console.log(`Quarc Appointment backend listening on :${PORT}`));
 }
 

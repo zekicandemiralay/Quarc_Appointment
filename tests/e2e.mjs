@@ -123,6 +123,11 @@ const waitText = (page, text, timeout = 10000) =>
   page.waitForFunction((t) => document.body.innerText.toLowerCase().includes(t.toLowerCase()), { timeout, polling: 100 }, text);
 const noText = (page, text, timeout = 10000) =>
   page.waitForFunction((t) => !document.body.innerText.toLowerCase().includes(t.toLowerCase()), { timeout, polling: 100 }, text);
+// A tap that toasts can't catch: phone toasts sit at the top of the screen, over whatever is there.
+async function press(page, selector) {
+  const el = await page.waitForSelector(selector, { visible: true, timeout: 8000 });
+  await el.evaluate((node) => node.click());
+}
 const dialogsClosed = (page) => page.waitForFunction(() => !document.querySelector('[role="dialog"]'), { timeout: 8000, polling: 50 });
 async function noSideways(page, where) {
   const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -281,6 +286,20 @@ async function main() {
     await waitText(pat, 'Passwords match');
     await shot(pat, '04-patient-create-password');
     await click(pat, btn('Save password and sign in'));
+    await pat.waitForFunction(() => location.pathname === '/consent', { timeout: 10000 });
+  });
+
+  await check('KVKK: the patient reads the notice and gives explicit consent before anything else', async () => {
+    await waitText(pat, 'Your personal data');
+    await waitText(pat, 'Information notice');
+    await waitText(pat, 'Personal Data Protection Law');
+    await noSideways(pat, 'consent');
+    const disabled = await pat.$eval('[data-testid="consent-accept"]', (b) => b.disabled);
+    if (!disabled) throw new Error('could continue without ticking the boxes');
+    await click(pat, '#consent-read');
+    await click(pat, '#consent-agree');
+    await shot(pat, '04b-patient-consent');
+    await click(pat, '[data-testid="consent-accept"]');
     await pat.waitForFunction(() => location.pathname === '/setup', { timeout: 10000 });
   });
 
@@ -447,6 +466,42 @@ async function main() {
     await shot(pat, '19-patient-notifications');
   });
 
+  await check('the patient sees who opened their records, and can download their data', async () => {
+    await pat.goto(`${WEB}/settings#privacy`, { waitUntil: 'load' });
+    await waitText(pat, 'Privacy (KVKK)');
+    await waitText(pat, 'Given on');
+    await press(pat, X('//button[.//span[normalize-space()="Who accessed my records"]]'));
+    await waitText(pat, 'Viewed the record', 10000);
+    await waitText(pat, 'Dr. Ayşe Kaya');
+    await waitText(pat, 'Changed the record');
+    await noSideways(pat, 'access log');
+    await shot(pat, '19b-patient-access-log');
+    await pat.keyboard.press('Escape');
+    // The one-time download link (the button opens it in the browser, which saves the file).
+    const exported = await pat.evaluate(async () => {
+      const r = await fetch('/api/privacy/export-link', { method: 'POST', credentials: 'include' });
+      const { path } = await r.json();
+      const file = await (await fetch(path)).json();
+      const again = await fetch(path);
+      return { username: file.account.username, appointments: file.data.appointments?.length || 0, again: again.status };
+    });
+    if (exported.username !== 'ali.veli' || !exported.appointments || exported.again !== 410) throw new Error(JSON.stringify(exported));
+  });
+
+  await check('admin: patients (password reset), the audit log and the KVKK texts', async () => {
+    await doc.goto(`${WEB}/settings/admin?tab=patients`, { waitUntil: 'load' });
+    await doc.waitForSelector('[data-patient="ali.veli"]', { timeout: 10000 });
+    await waitText(doc, 'Reset password');
+    await shot(doc, '23-admin-patients');
+    await click(doc, X('//div[@data-patient="ali.veli"]//button[normalize-space()="Access log"]'));
+    await doc.waitForSelector('[data-audit="record_view"]', { timeout: 10000 });
+    await waitText(doc, 'Consent given');
+    await shot(doc, '24-admin-audit-log');
+    await click(doc, tab('KVKK'));
+    await waitText(doc, 'Data controller');
+    await shot(doc, '25-admin-kvkk');
+  });
+
   await check('Turkish and dark mode', async () => {
     await pat.evaluate(() => {
       const s = JSON.parse(localStorage.getItem('quarc_appointment_settings') || '{}');
@@ -472,6 +527,71 @@ async function main() {
     await doc.evaluate(() => window.dispatchEvent(new Event('online')));
     await pat.goto(`${WEB}/records?tab=notes`, { waitUntil: 'load' });
     await waitText(pat, 'Written offline', 15000);
+  });
+
+  await check('a doctor on a phone: booking form, day view and admin pages fit the screen', async () => {
+    const ctx = await browser.createBrowserContext();
+    await ctx.overridePermissions(WEB, ['geolocation', 'notifications']);
+    const phone = await ctx.newPage();
+    await phone.setViewport({ width: 360, height: 740, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    watch(phone, 'doctor-phone');
+    pages.doctorPhone = phone;
+    await phone.goto(`${WEB}/welcome`, { waitUntil: 'load' });
+    await click(phone, X('//button[normalize-space()="TR"]'));
+    await click(phone, tab('Doctor'));
+    await type(phone, field('Username'), 'admin');
+    await type(phone, field('Password'), 'admin-pass-1');
+    await click(phone, btn('Sign in'));
+    await waitText(phone, "Today's schedule", 15000);
+    await noSideways(phone, 'doctor home (phone)');
+    await shot(phone, '26-doctor-phone-home');
+
+    await phone.goto(`${WEB}/calendar`, { waitUntil: 'load' });
+    await waitText(phone, 'Ali Veli', 15000).catch(() => {});
+    await noSideways(phone, 'doctor calendar (phone)');
+    // On a phone it's the round + button.
+    await press(phone, X('//button[@aria-label="New appointment"]'));
+    await click(phone, X('//button[.//span[normalize-space()="Choose a patient"]]'));
+    await click(phone, X('//div[@role="dialog"]//button[.//span[normalize-space()="Ali Veli"]]'));
+    await setValue(phone, field('Date'), S.date);
+    await setValue(phone, field('Time'), '11:00');
+    await click(phone, btn('Check-up'));
+    await phone.waitForSelector('[data-testid="editor-day"]', { visible: true });
+    await waitText(phone, '11:00–11:30');
+    await noSideways(phone, 'booking form (phone)');
+    // Nothing in the sheet may stick out sideways either (it scrolls inside itself).
+    const wide = await phone.evaluate(() => {
+      const panel = document.querySelector('[role="dialog"] .overflow-y-auto');
+      return panel ? [panel.scrollWidth, panel.clientWidth] : [0, 0];
+    });
+    if (wide[0] > wide[1] + 1) throw new Error(`booking sheet content is ${wide[0]}px wide in ${wide[1]}px`);
+    await shot(phone, '27-doctor-phone-booking');
+    const dayBox = await phone.$eval('[data-testid="editor-day"]', (e) => {
+      e.scrollIntoView({ block: 'center' });
+      const r = e.getBoundingClientRect();
+      return { left: r.left, right: r.right, width: window.innerWidth };
+    });
+    if (dayBox.left < -1 || dayBox.right > dayBox.width + 1) throw new Error(`day view off screen: ${JSON.stringify(dayBox)}`);
+    await shot(phone, '28-doctor-phone-booking-day');
+    // The book button is reachable.
+    const book = await phone.waitForSelector(btn('Book appointment'), { visible: true });
+    const box = await book.boundingBox();
+    if (!box || box.y + box.height > 740 + 1) throw new Error(`"Book appointment" is off screen: ${JSON.stringify(box)}`);
+    await click(phone, btn('Book appointment'));
+    await waitText(phone, 'Appointment booked');
+
+    for (const t of ['patients', 'audit', 'kvkk']) {
+      await phone.goto(`${WEB}/settings/admin?tab=${t}`, { waitUntil: 'load' });
+      await pause(800);
+      await noSideways(phone, `admin ${t} (phone)`);
+    }
+    await shot(phone, '29-doctor-phone-admin');
+    await phone.goto(`${WEB}/settings`, { waitUntil: 'load' });
+    await waitText(phone, 'Morning summary');
+    await noSideways(phone, 'settings (phone)');
+    await shot(phone, '30-doctor-phone-settings');
+    delete pages.doctorPhone;
+    await ctx.close();
   });
 
   await check('installed apps: "update required" below the minimum, the update banner otherwise', async () => {

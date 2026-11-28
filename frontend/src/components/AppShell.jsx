@@ -68,6 +68,10 @@ export function SyncBadge({ compact }) {
     icon = 'lock';
     label = t('sync.signInAgain');
     tone = 'text-rose-600';
+  } else if (status === 'consent') {
+    icon = 'shield';
+    label = t('sync.consent');
+    tone = 'text-amber-600 dark:text-amber-400';
   } else if (pending) {
     icon = 'refresh';
     label = t('sync.pending', { count: pending });

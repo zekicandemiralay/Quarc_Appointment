@@ -7,6 +7,7 @@ const { runServerWrite } = require('../sync/engine');
 const { fanout } = require('../lib/fanout');
 const { doctorName, patientName } = require('../lib/names');
 const hub = require('../lib/hub');
+const { audit } = require('../lib/audit');
 
 const router = express.Router();
 
@@ -20,23 +21,25 @@ const WRONG_CODE = 'This username and code don’t match an account waiting for 
 router.post('/login', async (req, res) => {
   const { password, kind, client, device } = req.body || {};
   const username = A.normUsername(req.body?.username);
-  if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
+  if (!username || !password) return res.status(400).json({ error: 'Username and password required', code: 'required' });
 
   const key = `${ipOf(req)}|${username}`;
-  if (loginLimiter.blocked(key)) return res.status(429).json({ error: 'Too many failed attempts. Try again in a few minutes.' });
+  if (loginLimiter.blocked(key)) return res.status(429).json({ error: 'Too many failed attempts. Try again in a few minutes.', code: 'rate_limited' });
 
   const account = getDb().prepare('SELECT * FROM accounts WHERE username = ?').get(username);
   if (!account || !(await A.checkPassword(String(password), account.password_hash))) {
     loginLimiter.fail(key);
+    if (account) audit(null, { actor: null, action: 'login_failed', target: `account:${account.id}`, ip: ipOf(req) });
     const pending = account?.status === 'pending';
-    return res.status(401).json({ error: 'Invalid username or password', code: pending ? 'pending' : undefined });
+    return res.status(401).json({ error: 'Invalid username or password', code: pending ? 'pending' : 'invalid_login' });
   }
   loginLimiter.reset(key);
-  if (account.status === 'disabled') return res.status(403).json({ error: 'This account has been disabled.' });
+  if (account.status === 'disabled') return res.status(403).json({ error: 'This account has been disabled.', code: 'disabled' });
   if (kind && kind !== account.kind) {
     return res.status(409).json({ error: `This is a ${account.kind} account.`, code: 'wrong_kind', kind: account.kind });
   }
   A.issueLogin(req, res, account, { client, device });
+  audit(null, { actor: account, action: 'login', details: { client: typeof client === 'string' ? client.slice(0, 20) : null }, ip: ipOf(req) });
   res.json(A.publicAccount(account));
 });
 
@@ -44,7 +47,10 @@ router.post('/logout', (req, res) => {
   const token = req.cookies?.[A.COOKIE];
   if (token) {
     const v = A.verifyToken(token);
-    if (!v.error) A.revokeSession(getDb(), v.session.id);
+    if (!v.error) {
+      A.revokeSession(getDb(), v.session.id);
+      audit(null, { actor: v.account, action: 'logout', ip: ipOf(req) });
+    }
   }
   A.clearCookie(res);
   res.json({ ok: true });
@@ -52,7 +58,10 @@ router.post('/logout', (req, res) => {
 
 router.get('/me', requireAuth, (req, res) => res.json(A.publicAccount(req.account)));
 
-/** The device's language and time zone, for texts the server writes (push notifications). */
+/**
+ * The device's language and time zone, for texts the server writes (push
+ * notifications), and doctors' morning summary time ('HH:MM', '' = off).
+ */
 router.post('/prefs', requireAuth, (req, res) => {
   const lang = ['en', 'tr'].includes(req.body?.lang) ? req.body.lang : null;
   let tz = typeof req.body?.tz === 'string' ? req.body.tz.slice(0, 60) : null;
@@ -66,18 +75,24 @@ router.post('/prefs', requireAuth, (req, res) => {
   const db = getDb();
   if (lang) db.prepare('UPDATE accounts SET lang = ? WHERE id = ?').run(lang, req.user.id);
   if (tz) db.prepare('UPDATE accounts SET tz = ? WHERE id = ?').run(tz, req.user.id);
+  const summary = req.body?.summary_time;
+  if (req.user.kind === 'doctor' && typeof summary === 'string' && /^(|([01]\d|2[0-3]):[0-5]\d)$/.test(summary)) {
+    db.prepare('UPDATE accounts SET summary_time = ? WHERE id = ?').run(summary, req.user.id);
+  }
   res.json({ ok: true });
 });
 
 router.post('/change-password', requireAuth, async (req, res) => {
   const { currentPassword, newPassword, signOutOthers } = req.body || {};
-  if (!currentPassword || !newPassword) return res.status(400).json({ error: 'Both passwords required' });
-  if (String(newPassword).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters' });
+  if (!currentPassword || !newPassword) return res.status(400).json({ error: 'Both passwords required', code: 'required' });
+  if (String(newPassword).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters', code: 'short' });
+  if (String(newPassword).length > 200) return res.status(400).json({ error: 'Password is too long', code: 'too_long' });
   if (!(await A.checkPassword(String(currentPassword), req.account.password_hash))) {
     return res.status(401).json({ error: 'Current password is wrong', code: 'wrong_password' });
   }
   const db = getDb();
   db.prepare('UPDATE accounts SET password_hash = ? WHERE id = ?').run(await A.hashPassword(String(newPassword)), req.user.id);
+  audit(db, { actor: req.user, action: 'password_change', details: { signed_out_others: !!signOutOthers }, ip: ipOf(req) });
   if (signOutOthers) {
     db.prepare('UPDATE sessions SET revoked_at = ? WHERE account_id = ? AND id != ? AND revoked_at IS NULL').run(
       A.now(),
@@ -95,8 +110,8 @@ function findPending(req) {
   const username = A.normUsername(req.body?.username);
   const code = String(req.body?.code || '').replace(/\D/g, '');
   const key = ipOf(req);
-  if (activationLimiter.blocked(key)) return { status: 429, error: 'Too many attempts. Try again in a few minutes.' };
-  if (!username || code.length !== 6) return { status: 400, error: 'Enter your username and the 6-digit code.' };
+  if (activationLimiter.blocked(key)) return { status: 429, error: 'Too many attempts. Try again in a few minutes.', code: 'rate_limited' };
+  if (!username || code.length !== 6) return { status: 400, error: 'Enter your username and the 6-digit code.', code: 'code_format' };
 
   const db = getDb();
   const account = db.prepare('SELECT * FROM accounts WHERE username = ?').get(username);
@@ -140,7 +155,7 @@ router.post('/activation/check', (req, res) => {
 router.post('/activation/complete', async (req, res) => {
   const password = String(req.body?.password || '');
   if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters', code: 'short' });
-  if (password.length > 200) return res.status(400).json({ error: 'Password is too long' });
+  if (password.length > 200) return res.status(400).json({ error: 'Password is too long', code: 'too_long' });
   const found = findPending(req);
   if (!found.account) return res.status(found.status).json({ error: found.error, code: found.code });
   const hash = await A.hashPassword(password);
@@ -159,6 +174,12 @@ router.post('/activation/complete', async (req, res) => {
         ctx.notify(account.created_by, 'patient_activated', { patient_id: account.id, patient_name: patientName(db, account.id) });
       }
     }
+    audit(db, {
+      actor: account,
+      action: account.activated_at ? 'password_set' : 'activated',
+      patientId: account.kind === 'patient' ? account.id : null,
+      ip: ipOf(req),
+    });
   });
   fanout(effects);
   const fresh = getDb().prepare('SELECT * FROM accounts WHERE id = ?').get(account.id);

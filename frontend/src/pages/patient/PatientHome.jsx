@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { addDays, differenceInCalendarDays, startOfDay } from 'date-fns';
+import { addDays, differenceInCalendarDays } from 'date-fns';
 import { Avatar, Badge, Button, Card, EmptyState, SectionTitle } from '../../components/ui';
 import Icon from '../../components/Icons';
 import { WeatherCard, AppointmentWeather } from '../../components/Weather';
 import AppointmentCard from '../../components/AppointmentCard';
 import DoctorFilter from '../../components/DoctorFilter';
 import { useMyProfile, SyncBadge } from '../../components/AppShell';
-import { useAppointments, useDirectory, useMe, useMyDoctors, useNoteCounts, useOpenPayments, useTreatmentPlans } from '../../lib/hooks';
+import { useAppointments, useDirectory, useMe, useMyDoctors, useNoteCounts, useOpenPayments, useToday, useTreatmentPlans } from '../../lib/hooks';
 import { useFmt } from '../../lib/format';
 import { canPatientCancel } from '../../lib/appt';
 import { cancelAppointment } from '../../lib/data';
@@ -17,6 +17,7 @@ import { syncNow } from '../../lib/sync';
 import useSettings from '../../store/settingsStore';
 import useUi, { ask, toast } from '../../store/uiStore';
 import { useWeatherLookup } from '../../lib/weather/store';
+import { errorText } from '../../lib/errors';
 
 export function greetingKey(d = new Date()) {
   const h = d.getHours();
@@ -65,7 +66,7 @@ function LinkRequests() {
       await syncNow();
       toast(accept ? t('requests.accepted') : t('requests.declined'), { kind: 'success' });
     } catch (e) {
-      toast(e instanceof TypeError ? t('auth.needsConnection') : e.message, { kind: 'error' });
+      toast(errorText(t, e, t('auth.needsConnection')), { kind: 'error' });
     } finally {
       setBusy(null);
     }
@@ -170,14 +171,14 @@ export default function PatientHome() {
   const { doctors } = useMyDoctors();
   const selected = useSettings((s) => s.selectedDoctor);
   const doctorId = selected !== 'all' && doctors.some((d) => d.link.doctor_id === selected) ? selected : undefined;
-  const from = useMemo(() => startOfDay(new Date()), []);
+  const from = useToday();
   const to = useMemo(() => addDays(from, 365), [from]);
   const appts = useAppointments(from, to, { patientId: me.id, doctorId });
   const upcoming = appts.filter((a) => a.status === 'scheduled' && Date.parse(a.end) > Date.now());
   const cancelled = appts.filter((a) => a.status === 'cancelled').slice(0, 3);
   const open = useOpenPayments().filter((p) => !doctorId || p.doctor_id === doctorId);
   const plans = useTreatmentPlans(me.id, doctorId).filter((p) => p.plan.status !== 'cancelled' && p.plan.status !== 'completed');
-  const today = fmt.f(new Date(), 'yyyy-MM-dd');
+  const today = fmt.f(from, 'yyyy-MM-dd');
   const overdue = open.filter((p) => p.due_date && p.due_date < today);
   const nextPay = open[0];
 

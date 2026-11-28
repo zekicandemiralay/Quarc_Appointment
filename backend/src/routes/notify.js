@@ -39,7 +39,7 @@ router.post('/push/subscribe', requireAuth, (req, res) => {
   const p256dh = sub?.keys?.p256dh;
   const auth = sub?.keys?.auth;
   if (typeof endpoint !== 'string' || !/^https:\/\//.test(endpoint) || endpoint.length > 1000 || typeof p256dh !== 'string' || typeof auth !== 'string') {
-    return res.status(400).json({ error: 'Invalid subscription' });
+    return res.status(400).json({ error: 'Invalid subscription', code: 'invalid' });
   }
   getDb()
     .prepare(
@@ -72,7 +72,7 @@ router.post('/device-token', requireAuth, (req, res) => {
 router.get('/feed', (req, res) => {
   const m = (req.get('authorization') || '').match(/^Bearer\s+(.+)$/i);
   const account = A.verifyDeviceToken(m?.[1]?.trim());
-  if (!account) return res.status(401).json({ error: 'Not authenticated' });
+  if (!account) return res.status(401).json({ error: 'Not authenticated', code: 'unauthenticated' });
   const after = typeof req.query.after === 'string' && !Number.isNaN(Date.parse(req.query.after)) ? new Date(req.query.after).toISOString() : '';
   const rows = getDb()
     .prepare(

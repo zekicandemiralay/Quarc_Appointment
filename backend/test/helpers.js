@@ -110,12 +110,20 @@ async function login(username, password, kind) {
   return c;
 }
 
-async function activate(username, code, password) {
+/** First sign-in; a patient then also consents to the KVKK texts (unless `consent: false`). */
+async function activate(username, code, password, { consent = true } = {}) {
   const c = new Client();
   const r = await c.post('/api/auth/activation/complete', { username, code, password });
   if (r.status !== 200) throw new Error(`activation of ${username} failed: ${r.status} ${JSON.stringify(r.data)}`);
   c.account = r.data;
+  if (consent && r.data.kind === 'patient') await giveConsent(c);
   return c;
+}
+
+async function giveConsent(c) {
+  const texts = await c.get('/api/privacy');
+  const r = await c.post('/api/privacy/consent', { version: texts.data.version });
+  if (r.status !== 200) throw new Error(`consent failed: ${r.status} ${JSON.stringify(r.data)}`);
 }
 
 /** What a browser's CORS preflight from `origin` is told: the allowed origin, or null. */
@@ -127,4 +135,4 @@ async function allowedOrigin(origin) {
   return res.headers.get('access-control-allow-origin');
 }
 
-module.exports = { start, stop, Client, id, iso, mut, login, activate, allowedOrigin };
+module.exports = { start, stop, Client, id, iso, mut, login, activate, giveConsent, allowedOrigin };

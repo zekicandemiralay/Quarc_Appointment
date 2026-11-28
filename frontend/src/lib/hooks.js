@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { startOfDay } from 'date-fns';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { doctorName, patientName } from './people';
@@ -11,6 +13,33 @@ const EMPTY = [];
 const EMPTY_MAP = new Map();
 
 export const useMe = () => useAuthStore((s) => s.user);
+
+/**
+ * Midnight today — and a new value once the day changes. The desktop app
+ * stays open in the tray for days; a value computed once would keep showing
+ * yesterday's "today".
+ */
+export function useToday() {
+  const [today, setToday] = useState(() => startOfDay(new Date()));
+  useEffect(() => {
+    const check = () =>
+      setToday((cur) => {
+        const d = startOfDay(new Date());
+        return d.getTime() === cur.getTime() ? cur : d;
+      });
+    // Timers sleep with the computer: also check when the app is shown again.
+    const timer = setInterval(check, 60000);
+    const onVisible = () => document.visibilityState === 'visible' && check();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', check);
+    };
+  }, []);
+  return today;
+}
 
 /** Every profile and clinic this device knows, by id — for showing names next to appointments etc. */
 export function useDirectory() {

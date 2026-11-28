@@ -7,6 +7,7 @@ import { AuthFrame } from './Welcome';
 import Icon from '../components/Icons';
 import { Button, Input, PasswordInput, Spinner, inputClass } from '../components/ui';
 import { QrScanner, formatCode } from '../components/Qr';
+import { errorText } from '../lib/errors';
 
 // First sign-in: find the waiting account (QR, or username + code by hand),
 // then set a password. The username is shown throughout so people know
@@ -48,7 +49,7 @@ export default function Activate() {
       if (err.code === 'expired') return t('activation.codeExpired');
       if (err.code === 'no_match') return t('activation.noMatch');
       if (err.status === 429) return t('auth.tooMany');
-      return err.message;
+      return errorText(t, err);
     },
     [t]
   );

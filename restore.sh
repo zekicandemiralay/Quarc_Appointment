@@ -1,32 +1,43 @@
 #!/usr/bin/env bash
 # ============================================================
-#  Quarc Appointment — Data Restore
-#  Run on the target server from the Quarc_Appointment directory:
-#    bash restore.sh ./backup_20260101_120000
+#  Quarc Appointment — Restore
+#  Run from the Quarc_Appointment directory, with the ORIGINAL .env in place
+#  (its BACKUP_KEY opens the backup; its APP_SECRET keeps everyone signed in):
+#
+#    bash restore.sh backups/nightly-2026-12-01.db.enc
+#    bash restore.sh backups/manual-20261201-120000.db.enc
+#    bash restore.sh ./backup_20260101_120000      (an old pre-1.0.4 backup folder)
 #
 #  Devices notice the restored database (its "epoch" differs from what they
 #  synced with) and download everything again; nothing to do on them.
 # ============================================================
 set -e
 
-BACKUP_DIR="$1"
-if [ -z "$BACKUP_DIR" ] || [ ! -f "$BACKUP_DIR/appointment.db" ] || [ ! -f "$BACKUP_DIR/.env" ]; then
-  echo "Usage: bash restore.sh <backup-dir>   (must contain appointment.db and .env)"
+SRC="$1"
+if [ -d "$SRC" ] && [ -f "$SRC/appointment.db" ]; then
+  # Old format: a folder with a plain appointment.db and .env.
+  [ -f .env ] || cp "$SRC/.env" .env
+  SRC="$SRC/appointment.db"
+fi
+if [ -z "$SRC" ] || [ ! -f "$SRC" ]; then
+  echo "Usage: bash restore.sh <backup file>   (e.g. backups/nightly-2026-12-01.db.enc)"
+  exit 1
+fi
+if [ ! -f .env ]; then
+  echo "ERROR: no .env here. Put the original .env (with APP_SECRET and BACKUP_KEY) in place first."
   exit 1
 fi
 
-echo "Restoring from $BACKUP_DIR ..."
-cp "$BACKUP_DIR/.env" .env
+ABS="$(cd "$(dirname "$SRC")" && pwd)/$(basename "$SRC")"
+echo "Restoring from $SRC ..."
 
-echo "  · Creating the data volume ..."
-docker compose up -d backend
-sleep 3
-docker compose stop backend
+echo "  · Stopping the backend ..."
+docker compose up -d --no-start backend >/dev/null 2>&1 || true
+docker compose stop backend >/dev/null 2>&1 || true
 
-BACKEND=$(docker compose ps -aq backend)
-docker cp "$BACKUP_DIR/appointment.db" "$BACKEND:/app/data/appointment.db"
-# Stale WAL files from the empty database must not be replayed over the copy.
-docker run --rm --volumes-from "$BACKEND" alpine sh -c 'rm -f /app/data/appointment.db-wal /app/data/appointment.db-shm' || true
+echo "  · Writing the database (decrypting with BACKUP_KEY) ..."
+docker compose run --rm --no-deps -T -v "$ABS:/restore/backup:ro" backend \
+  node src/tools/backupTool.js restore /restore/backup
 
 echo "  · Starting everything ..."
 docker compose up -d --build

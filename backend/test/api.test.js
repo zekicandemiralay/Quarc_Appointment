@@ -1,6 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { start, stop, Client, id, iso, mut, login, activate, allowedOrigin } = require('./helpers');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { start, stop, Client, id, iso, mut, login, activate, giveConsent, allowedOrigin } = require('./helpers');
 
 test.before(start);
 test.after(stop);
@@ -376,8 +379,27 @@ test('the Android feed returns rendered, unread notifications with a device toke
   assert.equal(noAuth.status, 401);
 });
 
-test('a reset signs the patient out; the new code sets a new password', async () => {
-  const r = await S.doc.post(`/api/doctor/patients/${S.patientId}/activation`);
+test('only an admin resets a signed-in patient’s password — not even the creator doctor', async () => {
+  // The creator doctor can no longer see or make a code once the patient has signed in.
+  const seen = await S.doc.get(`/api/doctor/patients/${S.patientId}/activation`);
+  assert.equal(seen.data.activated, true);
+  assert.equal(seen.data.can_reset, false);
+  assert.equal(seen.data.activation, null);
+  const denied = await S.doc.post(`/api/doctor/patients/${S.patientId}/activation`);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.data.code, 'admin_only');
+  assert.equal((await S.pat.get('/api/auth/me')).status, 200); // still signed in
+
+  // Non-admins can't reach the admin reset either.
+  assert.equal((await S.doc.post(`/api/admin/patients/${S.patientId}/activation`)).status, 403);
+
+  // An admin finds the patient and resets.
+  const found = await S.admin.get('/api/admin/patients?q=ali');
+  const row = found.data.find((p) => p.username === 'ali.veli');
+  assert.ok(row);
+  assert.equal(row.consent.current, true);
+  const r = await S.admin.post(`/api/admin/patients/${S.patientId}/activation`);
+  assert.equal(r.status, 200);
   assert.equal(r.data.status, 'pending');
   const me = await S.pat.get('/api/auth/me');
   assert.equal(me.status, 401);
@@ -385,8 +407,22 @@ test('a reset signs the patient out; the new code sets a new password', async ()
   const l = await old.post('/api/auth/login', { username: 'ali.veli', password: 'patient-pass-1', kind: 'patient' });
   assert.equal(l.status, 401);
   assert.equal(l.data.code, 'pending');
-  S.pat = await activate('ali.veli', r.data.activation.code, 'patient-pass-new');
+  S.pat = await activate('ali.veli', r.data.activation.code, 'patient-pass-new', { consent: false });
   assert.equal((await S.pat.get('/api/auth/me')).status, 200);
+  // Consent is kept across a password reset (same texts).
+  assert.equal((await S.pat.get('/api/sync/pull')).status, 200);
+  // ... and the patient can see that an admin reset it.
+  const log = await S.pat.get('/api/privacy/access-log');
+  assert.ok(log.data.some((e) => e.action === 'password_reset' && e.actor.username === 'admin'));
+});
+
+test('a doctor may renew the code of a patient who never signed in', async () => {
+  const r = await S.doc.post('/api/doctor/patients', { username: 'zeynep.ak', first_name: 'Zeynep', last_name: 'Ak' });
+  S.pat2Id = r.data.patient_id;
+  const renewed = await S.doc.post(`/api/doctor/patients/${S.pat2Id}/activation`);
+  assert.equal(renewed.status, 200);
+  assert.notEqual(renewed.data.activation.code, r.data.activation.code);
+  S.pat2Code = renewed.data.activation.code;
 });
 
 test('a disabled doctor is signed out and cannot sign in', async () => {
@@ -428,4 +464,162 @@ test('anonymous requests are refused', async () => {
   assert.equal((await c.post('/api/doctor/patients', { username: 'x.y.z' })).status, 401);
   // A patient can't use doctor endpoints.
   assert.equal((await S.pat.post('/api/doctor/patients', { username: 'x.y.z' })).status, 403);
+});
+
+test('patients see their records only after KVKK consent; withdrawing tells the admins', async () => {
+  const c = await activate('zeynep.ak', S.pat2Code, 'patient-pass-2', { consent: false });
+  const blocked = await c.get('/api/sync/pull');
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.data.code, 'consent_required');
+
+  const texts = await c.get('/api/privacy');
+  assert.equal(texts.data.status.current, false);
+  assert.match(texts.data.notice.tr, /KVKK|Kişisel Verilerin Korunması/);
+  assert.ok(texts.data.consent.en.length > 50);
+  const stale = await c.post('/api/privacy/consent', { version: texts.data.version - 1 });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.data.code, 'version_changed');
+  await giveConsent(c);
+  assert.equal((await c.get('/api/sync/pull')).status, 200);
+
+  // New texts from the admin = a new version: patients are asked again.
+  const put = await S.admin.req('PUT', '/api/admin/privacy', { controller: { name: 'Kaya Klinik', email: 'kvkk@example.test' } });
+  assert.equal(put.data.settings.controller.name, 'Kaya Klinik');
+  assert.match(put.data.texts.notice.tr, /Kaya Klinik/);
+  assert.equal((await c.get('/api/sync/pull')).data.code, 'consent_required');
+  assert.equal((await S.doc.get('/api/admin/privacy')).status, 403);
+  await giveConsent(c);
+  await giveConsent(S.pat);
+
+  const w = await c.post('/api/privacy/withdraw');
+  assert.equal(w.data.status.current, false);
+  assert.equal((await c.get('/api/sync/pull')).status, 403);
+  const adminRows = await S.admin.pullAll();
+  assert.ok([...adminRows.notifications.values()].some((n) => n.kind === 'consent_withdrawn' && n.params.username === 'zeynep.ak' && n.priority === 'high'));
+
+  const del = await c.post('/api/privacy/deletion-request', { note: 'Please delete my data' });
+  assert.equal(del.status, 200);
+  const again = await S.admin.pullAll();
+  assert.ok([...again.notifications.values()].some((n) => n.kind === 'deletion_request' && n.params.excerpt === 'Please delete my data'));
+});
+
+test('a patient downloads their data with a one-time link', async () => {
+  const link = await S.pat.post('/api/privacy/export-link');
+  assert.match(link.data.path, /^\/api\/privacy\/export\?token=/);
+  const anon = new Client();
+  const dl = await anon.get(link.data.path);
+  assert.equal(dl.status, 200);
+  assert.equal(dl.data.account.username, 'ali.veli');
+  assert.ok(dl.data.data.appointments.some((a) => a.id === S.appt));
+  assert.ok(dl.data.consents.length >= 2);
+  assert.equal((await anon.get(link.data.path)).status, 410); // one use only
+});
+
+test('the access log shows who viewed and changed a patient’s records', async () => {
+  const at = iso();
+  const v = await S.doc.post('/api/audit/views', {
+    events: [
+      { patient_id: S.patientId, at, section: 'patient' },
+      { patient_id: S.pat2Id + 'x', at, section: 'patient' }, // not this doctor's patient: dropped
+    ],
+  });
+  assert.equal(v.data.saved, 1);
+  await S.doc.push([mut('appointments', S.appt, { title: 'Control' })]);
+
+  const log = (await S.pat.get('/api/privacy/access-log')).data;
+  assert.ok(log.some((e) => e.action === 'record_view' && e.actor.username === 'dr.ayse' && e.details.viewed_at === at));
+  const change = log.find((e) => e.action === 'record_change' && e.target === `appointments:${S.appt}`);
+  assert.ok(change);
+  assert.deepEqual(change.details.fields, ['title']); // which fields, never their values
+  assert.equal(log.some((e) => e.ip), false);
+
+  const admin = await S.admin.get(`/api/admin/audit?patient=${S.patientId}`);
+  assert.ok(admin.data.entries.some((e) => e.action === 'record_view'));
+  const logins = await S.admin.get('/api/admin/audit?action=login');
+  assert.ok(logins.data.entries.some((e) => e.actor?.username === 'admin'));
+  assert.equal((await S.doc.get('/api/admin/audit')).status, 403);
+});
+
+test('errors carry a code the app translates', async () => {
+  const c = new Client();
+  const r = await c.get('/api/nothing-here');
+  assert.equal(r.status, 404);
+  assert.equal(r.data.code, 'not_found');
+  const l = await c.post('/api/auth/login', { username: 'nobody.at.all', password: 'whatever-1' });
+  assert.equal(l.data.code, 'invalid_login');
+});
+
+test('housekeeping removes old sessions, notifications and audit entries', async () => {
+  const { getDb } = require('../src/db');
+  const { prune } = require('../src/lib/maintenance');
+  const db = getDb();
+  const longAgo = new Date(Date.now() - 400 * 86400000).toISOString();
+  const n = db.prepare("SELECT id FROM notifications WHERE recipient_id = ? AND is_deleted = 0 LIMIT 1").get(S.doc.account.id);
+  db.prepare("UPDATE notifications SET created_at = ?, read_at = ? WHERE id = ?").run(longAgo, longAgo, n.id);
+  db.prepare("INSERT INTO audit_log (at, action, details) VALUES (?, 'login', '{}')").run(new Date(Date.now() - 800 * 86400000).toISOString());
+  const cursor = (await S.doc.pullAll()).cursor;
+
+  const out = prune();
+  assert.ok(out.notificationsRetired >= 1);
+  assert.ok(out.audit >= 1);
+  // Devices learn the notification is gone (tombstone) on their next sync.
+  const after = await S.doc.pullAll(cursor);
+  assert.equal(after.notifications.get(n.id).is_deleted, 1);
+  // Tombstones older than 400 days are removed for good.
+  db.prepare("UPDATE notifications SET created_at = ? WHERE id = ?").run(new Date(Date.now() - 401 * 86400000).toISOString(), n.id);
+  assert.ok(prune().notificationsDeleted >= 1);
+});
+
+test('backups are encrypted with BACKUP_KEY and restore only with it', async () => {
+  const B = require('../src/lib/backup');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-backup-'));
+  try {
+    delete process.env.BACKUP_KEY;
+    await assert.rejects(() => B.makeBackup('x.db.enc', { dir }), /BACKUP_KEY/);
+    process.env.BACKUP_KEY = require('crypto').randomBytes(32).toString('base64');
+    const file = await B.makeBackup('nightly-2026-01-01.db.enc', { dir });
+    const data = fs.readFileSync(file);
+    assert.equal(data.subarray(0, 4).toString(), 'QAB1');
+    assert.equal(data.includes(Buffer.from('ali.veli')), false); // nothing readable inside
+    const plain = B.decrypt(data, B.backupKey());
+    assert.equal(plain.subarray(0, 15).toString(), 'SQLite format 3');
+    assert.ok(plain.includes(Buffer.from('ali.veli')));
+    const wrong = require('crypto').randomBytes(32);
+    assert.throws(() => B.decrypt(data, wrong));
+    // Only the newest BACKUP_KEEP_DAYS nightly files stay.
+    for (const d of ['2026-01-02', '2026-01-03']) fs.copyFileSync(file, path.join(dir, `nightly-${d}.db.enc`));
+    B.pruneNightly(dir, 2);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['nightly-2026-01-02.db.enc', 'nightly-2026-01-03.db.enc']);
+  } finally {
+    delete process.env.BACKUP_KEY;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('doctors get a morning summary of the day at the time they chose', async () => {
+  const { getDb } = require('../src/db');
+  const { runDailySummaries, localParts } = require('../src/lib/jobs');
+  const db = getDb();
+  const now = new Date();
+  const { time } = localParts('Europe/Istanbul', now);
+  assert.equal((await S.doc.get('/api/auth/me')).data.summary_time, '07:30'); // on by default
+  await S.doc.post('/api/auth/prefs', { summary_time: time, tz: 'Europe/Istanbul' });
+  await S.doc.post('/api/auth/prefs', { summary_time: '25:99' }); // ignored
+  assert.equal((await S.doc.get('/api/auth/me')).data.summary_time, time);
+
+  const appt = id();
+  const start = now.toISOString();
+  const end = new Date(now.getTime() + 60000).toISOString();
+  await S.doc.push([mut('appointments', appt, { patient_id: S.patientId, start, end, title: 'Today' })]);
+
+  db.prepare("UPDATE accounts SET summary_sent_on = '' WHERE id = ?").run(S.doc.account.id);
+  assert.ok(runDailySummaries(now) >= 1);
+  const rows = await S.doc.pullAll();
+  const n = [...rows.notifications.values()].find((x) => x.kind === 'daily_summary');
+  assert.ok(n);
+  assert.ok(n.params.count >= 1);
+  assert.equal(runDailySummaries(now), 0); // once a day
+
+  await S.doc.post('/api/auth/prefs', { summary_time: '' });
+  assert.equal((await S.doc.get('/api/auth/me')).data.summary_time, '');
 });

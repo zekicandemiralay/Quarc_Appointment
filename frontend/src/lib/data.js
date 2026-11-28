@@ -1,6 +1,7 @@
 import { db } from './db';
 import { requestSync } from './sync';
 import { buildSchedule } from './payments';
+import { serverIso, serverNow } from './clock';
 
 // ---- Writes ---------------------------------------------------------------------------
 // Every write (1) changes the local row and (2) records the changed fields in
@@ -20,9 +21,13 @@ function fallbackUuid() {
 let lastN = 0;
 const nextN = () => (lastN = Math.max(Date.now() * 1000, lastN + 1));
 let lastTs = 0;
-/** Strictly increasing edit time, so two quick edits of a field keep their order. */
+/**
+ * Strictly increasing edit time, so two quick edits of a field keep their
+ * order — on the server's clock (lib/clock.js), so a phone set wrong doesn't
+ * win or lose merges it shouldn't.
+ */
 function stamp() {
-  lastTs = Math.max(Date.now(), lastTs + 1);
+  lastTs = Math.max(serverNow(), lastTs + 1);
   return new Date(lastTs).toISOString();
 }
 
@@ -48,7 +53,7 @@ export async function write(table, id, patch) {
 
 /** New row. `fields` includes its scope (who it belongs to, e.g. patient_id). */
 export function createRow(table, fields, id = newId()) {
-  return write(table, id, { ...fields, created_at: new Date().toISOString() });
+  return write(table, id, { ...fields, created_at: serverIso() });
 }
 
 export const updateRow = (table, id, patch) => write(table, id, patch);
@@ -145,7 +150,7 @@ export function addPayment(plan, payment) {
 export const markPaid = (id, { paid_at, method = '' }) => updateRow('payments', id, { status: 'paid', paid_at, method });
 export const markUnpaid = (id) => updateRow('payments', id, { status: 'due', paid_at: '', method: '' });
 
-export const markNotificationRead = (id) => updateRow('notifications', id, { read_at: new Date().toISOString() });
+export const markNotificationRead = (id) => updateRow('notifications', id, { read_at: serverIso() });
 
 export async function markAllNotificationsRead() {
   const unread = (await db.notifications.toArray()).filter((n) => !n.is_deleted && !n.read_at);

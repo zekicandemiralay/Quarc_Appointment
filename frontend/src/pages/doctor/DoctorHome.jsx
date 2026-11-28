@@ -1,13 +1,13 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { addDays, endOfWeek, startOfDay, startOfWeek } from 'date-fns';
+import { addDays, endOfWeek, startOfWeek } from 'date-fns';
 import { Avatar, Button, Card, EmptyState, SectionTitle } from '../../components/ui';
 import Icon from '../../components/Icons';
 import { WeatherCard } from '../../components/Weather';
 import AppointmentCard from '../../components/AppointmentCard';
 import { HomeHero } from '../patient/PatientHome';
-import { useAppointments, useDirectory, useMe, useNoteCounts, useNotifications, useOpenPayments, usePatients } from '../../lib/hooks';
+import { useAppointments, useDirectory, useMe, useNoteCounts, useNotifications, useOpenPayments, usePatients, useToday } from '../../lib/hooks';
 import { useFmt } from '../../lib/format';
 import { markNotificationRead } from '../../lib/data';
 import { notificationText, notificationLink } from '../../lib/notifications';
@@ -41,7 +41,7 @@ export default function DoctorHome() {
   const dir = useDirectory();
   const notes = useNoteCounts();
   const openEditor = useUi((s) => s.openEditor);
-  const today = useMemo(() => startOfDay(new Date()), []);
+  const today = useToday();
   const weekFrom = useMemo(() => startOfWeek(today, { weekStartsOn: fmt.weekStartsOn }), [today, fmt.weekStartsOn]);
   const weekTo = useMemo(() => addDays(endOfWeek(today, { weekStartsOn: fmt.weekStartsOn }), 1), [today, fmt.weekStartsOn]);
   const week = useAppointments(weekFrom, weekTo, { doctorId: me.id });

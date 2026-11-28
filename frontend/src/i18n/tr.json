@@ -27,7 +27,8 @@
     "timePh": "ss:dd",
     "badDate": "Tarihi gg.aa.yyyy olarak girin",
     "badTime": "Saati ss:dd olarak girin (24 saat)",
-    "pickDate": "Tarih seç"
+    "pickDate": "Tarih seç",
+    "retry": "Tekrar dene"
   },
   "time": {
     "today": "Bugün",
@@ -514,7 +515,8 @@
     "resetTitle": "Şifre sıfırlansın mı?",
     "resetMsg": "{{name}} tüm cihazlarda oturumdan çıkar ve yeni şifre için yeni koda ihtiyaç duyar.",
     "qrTitle": "İlk giriş — {{name}}",
-    "alreadyActive": "Hesap zaten aktif."
+    "alreadyActive": "Hesap zaten aktif.",
+    "adminOnly": "Hasta şifresini mi unuttu? Hastanın güvenliği için şifreyi yalnızca klinik yöneticisi sıfırlayabilir (Ayarlar → Yönetim → Hastalar) — kendi doktoru bile değil."
   },
   "clinics": {
     "title": "Klinikler",
@@ -535,8 +537,8 @@
     "deleteMsg": "\"{{name}}\" listeden kaldırılacak. Geçmiş randevular kliniklerini korur."
   },
   "admin": {
-    "title": "Doktor hesapları",
-    "sub": "Doktor ekle, şifre sıfırla",
+    "title": "Yönetim",
+    "sub": "Doktorlar, hasta şifreleri, kayıtlar, KVKK",
     "intro": "Doktorlar burada oluşturduğunuz hesaplarla giriş yapar. Her yeni doktor, kendi şifresini belirlemek için bir QR kod ve kod alır.",
     "addDoctor": "Doktor ekle",
     "badge": "Yönetici",
@@ -554,7 +556,24 @@
     "resetTitle": "Şifre sıfırlansın mı?",
     "resetMsg": "{{name}} her yerde oturumdan çıkar ve yeni kodla yeni şifre belirler.",
     "none": "Doktor yok",
-    "offline": "Hesap yönetimi için sunucuya bağlantı gerekiyor."
+    "offline": "Hesap yönetimi için sunucuya bağlantı gerekiyor.",
+    "tab": {
+      "doctors": "Doktorlar",
+      "patients": "Hastalar",
+      "audit": "Kayıtlar",
+      "kvkk": "KVKK"
+    },
+    "patientsIntro": "Unutulan şifreyi sıfırlamak için hastayı bulun. Sıfırlama hastanın tüm cihazlardaki oturumunu kapatır; hasta yeni kodla yeni şifre belirler.",
+    "searchPatients": "Ad veya kullanıcı adı",
+    "noPatients": "Hasta bulunamadı",
+    "resetWaiting": "Sıfırlandı — bekleniyor",
+    "consentWithdrawn": "Rıza geri alındı",
+    "consentMissing": "Rıza yok",
+    "accessLog": "Erişim kaydı",
+    "resetPatientTitle": "Şifre sıfırlansın mı?",
+    "resetPatientMsg": "{{name}} tüm cihazlarda oturumdan çıkar ve yeni kodla yeni şifre belirler. Kodu yalnızca hastanın kendisine verin.",
+    "newCodeMsg": "{{name}} için yeni ilk giriş kodu; eskisi artık çalışmaz.",
+    "auditIntro": "Kim hangi kaydı açtı ya da değiştirdi, girişler, şifre sıfırlamaları ve rızalar — içeriklerin kendisi asla."
   },
   "notifications": {
     "none": "Bildirim yok",
@@ -632,6 +651,18 @@
     "patient_activated": {
       "title": "Hasta giriş yaptı",
       "body": "{{patient}} hesabını etkinleştirdi"
+    },
+    "daily_summary": {
+      "title": "Bugün {{count}} randevu",
+      "body": "İlki saat {{time}}"
+    },
+    "consent_withdrawn": {
+      "title": "Açık rıza geri alındı",
+      "body": "{{patient}} (@{{username}}) KVKK açık rızasını geri aldı"
+    },
+    "deletion_request": {
+      "title": "Veri silme talebi",
+      "body": "{{patient}} (@{{username}}): {{excerpt}}"
     }
   },
   "reminders": {
@@ -687,7 +718,11 @@
     "unsyncedMsg_other": "Bu cihazda yapılan {{count}} değişiklik henüz sunucuya ulaşmadı. Şimdi çıkış yaparsanız kaybolur.",
     "signOutAnyway": "Yine de çıkış yap",
     "doctorProfile": "Doktor profili",
-    "myInfo": "Bilgilerim"
+    "myInfo": "Bilgilerim",
+    "morningSummary": "Sabah özeti",
+    "morningSummaryHint": "Günün randevularıyla bir bildirim — her cihazda, uygulama kapalıyken bile.",
+    "summaryAt": "Saat",
+    "doctorRemindersHint": "Her randevunuzdan önce, bu cihazda."
   },
   "sync": {
     "synced": "Eşitlendi",
@@ -701,7 +736,8 @@
     "pending_one": "Gönderilecek {{count}} değişiklik",
     "pending_other": "Gönderilecek {{count}} değişiklik",
     "signInAgain": "Yeniden giriş yapın",
-    "rejected": "Bir değişiklik sunucuda kaydedilemedi ve geri alındı."
+    "rejected": "Bir değişiklik sunucuda kaydedilemedi ve geri alındı.",
+    "consent": "Onay gerekli"
   },
   "weather": {
     "title": "Hava durumu",
@@ -772,5 +808,180 @@
     "requiredTitle": "Güncelleme gerekli",
     "requiredBody": "Bu sürüm ({{current}}) artık sunucuyla çalışmıyor. Kullanmaya devam etmek için uygulamayı güncelleyin.",
     "checkAgainDone": "Zaten güncelledim — tekrar kontrol et"
+  },
+  "errors": {
+    "network": "Sunucuya bağlanılamıyor. İnternete bağlanınca tekrar deneyin.",
+    "unknown": "Bir şeyler ters gitti. Lütfen tekrar deneyin.",
+    "unauthenticated": "Oturumunuz sona erdi. Lütfen yeniden giriş yapın.",
+    "forbidden": "Bunu yapma yetkiniz yok.",
+    "admin_only": "Bunu yalnızca bir yönetici yapabilir.",
+    "consent_required": "Lütfen önce aydınlatma metnini onaylayın.",
+    "not_found": "Bulunamadı — kaldırılmış olabilir.",
+    "too_large": "Gönderilemeyecek kadar büyük.",
+    "invalid": "Bilgilerin bir kısmı geçerli değil.",
+    "server_error": "Sunucuda bir sorun oluştu. Biraz sonra tekrar deneyin.",
+    "invalid_username": "Kullanıcı adı 3–32 karakter olmalı: a–z, 0–9, nokta, tire veya alt çizgi.",
+    "taken": "Bu kullanıcı adı alınmış.",
+    "disabled": "Bu hesap devre dışı.",
+    "not_pending": "Bu istek artık yanıt beklemiyor.",
+    "already_linked": "Zaten hastanız.",
+    "already_requested": "Bu hasta için bekleyen bir istek var.",
+    "own_account": "Bunu kendi hesabınıza yapamazsınız.",
+    "last_admin": "En az bir yönetici her zaman olmalı.",
+    "required": "Lütfen zorunlu alanları doldurun.",
+    "rate_limited": "Çok fazla deneme. Birkaç dakika sonra tekrar deneyin.",
+    "invalid_login": "Kullanıcı adı veya şifre yanlış.",
+    "pending": "Bu hesap henüz etkinleştirilmedi.",
+    "wrong_kind": "Bu hesap diğer türde (doktor / hasta).",
+    "short": "Şifre en az 8 karakter olmalı.",
+    "too_long": "Çok uzun.",
+    "wrong_password": "Mevcut şifre yanlış.",
+    "code_format": "Kullanıcı adınızı ve 6 haneli kodu girin.",
+    "no_match": "Bu kullanıcı adı ve kod, ilk girişini bekleyen bir hesapla eşleşmiyor.",
+    "expired": "Bu kodun süresi doldu. Yeni bir kod isteyin.",
+    "version_changed": "Metinler az önce değişti — lütfen yeniden okuyun."
+  },
+  "audit": {
+    "onePatient": "Bu hasta",
+    "allActions": "Tüm işlemler",
+    "none": "Henüz kayıt yok",
+    "system": "Sistem",
+    "more": "Daha fazla göster",
+    "action": {
+      "record_view": "Kaydı görüntüledi",
+      "record_change": "Kaydı değiştirdi",
+      "login": "Giriş yaptı",
+      "login_failed": "Başarısız giriş",
+      "logout": "Çıkış yaptı",
+      "password_reset": "Şifre sıfırlandı",
+      "password_change": "Kendi şifresini değiştirdi",
+      "password_set": "Yeni şifre belirledi",
+      "code_renewed": "Yeni giriş kodu",
+      "activated": "İlk giriş",
+      "consent_given": "Rıza verildi",
+      "consent_withdrawn": "Rıza geri alındı",
+      "deletion_request": "Silme talebi",
+      "data_export": "Kendi verilerini indirdi",
+      "patient_created": "Hasta hesabı oluşturuldu",
+      "doctor_created": "Doktor hesabı oluşturuldu",
+      "link_request": "Hasta ekleme isteği",
+      "link_accepted": "Doktoru kabul etti",
+      "link_declined": "Doktoru reddetti",
+      "account_disabled": "Hesap devre dışı bırakıldı",
+      "account_enabled": "Hesap etkinleştirildi",
+      "admin_granted": "Yönetici yapıldı",
+      "admin_revoked": "Yöneticilik kaldırıldı",
+      "privacy_settings": "KVKK metinleri değişti"
+    },
+    "op": {
+      "create": "yeni",
+      "delete": "silindi"
+    },
+    "table": {
+      "appointments": "Randevu",
+      "appointment_notes": "Randevu notu",
+      "patient_notes": "Klinik not",
+      "treatment_plans": "Tedavi planı",
+      "treatment_items": "Tedavi adımı",
+      "payment_plans": "Ödeme planı",
+      "payments": "Ödeme",
+      "patient_profiles": "Hasta bilgileri",
+      "doctor_profiles": "Doktor profili",
+      "clinics": "Klinik",
+      "links": "Doktor bağlantısı"
+    },
+    "field": {
+      "start": "saat",
+      "end": "bitiş",
+      "status": "durum",
+      "title": "başlık",
+      "body": "metin",
+      "notes": "notlar",
+      "clinic_id": "klinik",
+      "paid_at": "ödendi",
+      "amount": "tutar",
+      "due_date": "vade",
+      "shared": "paylaşım",
+      "is_deleted": "silindi",
+      "phone": "telefon",
+      "email": "e-posta",
+      "address": "adres",
+      "first_name": "ad",
+      "last_name": "soyad",
+      "birth_date": "doğum tarihi",
+      "photo": "fotoğraf"
+    },
+    "section": {
+      "patient": "hasta kaydı",
+      "overview": "genel bakış",
+      "appointments": "randevular",
+      "notes": "notlar",
+      "treatment": "tedavi",
+      "payments": "ödemeler",
+      "appointment": "bir randevu"
+    }
+  },
+  "kvkk": {
+    "intro": "Hastaların kayıtlarını görmeden önce onayladığı aydınlatma metni ve açık rıza (KVKK). Kendi metninizi yazmazsanız standart metinler kullanılır. Veri sorumlusunu doldurun — bu uygulamayı işleten klinik ya da doktor.",
+    "controller": "Veri sorumlusu",
+    "controllerHint": "Aydınlatma metninde gösterilir. Hastalar verileriyle ilgili size bu bilgilerle ulaşır.",
+    "c": {
+      "name": "Ad (klinik veya doktor)",
+      "address": "Adres",
+      "phone": "Telefon",
+      "email": "E-posta",
+      "kep": "KEP adresi"
+    },
+    "texts": "Metinler",
+    "textsHint": "Standart metin için kutuyu boş bırakın. Kendi metniniz onun yerine geçer; {{controller}} ve {{controllerContact}} otomatik doldurulur.",
+    "showNotice": "Aydınlatma metnini göster",
+    "showConsent": "Açık rızayı göster",
+    "t": {
+      "notice_tr": "Aydınlatma metni (Türkçe)",
+      "notice_en": "Aydınlatma metni (İngilizce)",
+      "consent_tr": "Açık rıza (Türkçe)",
+      "consent_en": "Açık rıza (İngilizce)"
+    },
+    "useDefault": "Boş = standart metin",
+    "version": "Sürüm {{version}}",
+    "saveTitle": "Yeni metinler kaydedilsin mi?",
+    "saveMsg": "Bu yeni bir sürüm: her hastadan, uygulamayı bir sonraki açışında metni okuyup onaylaması istenir."
+  },
+  "consent": {
+    "title": "Kişisel verileriniz",
+    "intro": "Kayıtlarınızı görmeden önce lütfen verilerinizin nasıl işlendiğini (KVKK) okuyun.",
+    "offline": "Metinleri yüklemek için internete bağlanın.",
+    "withdrawnOn": "Rızanızı {{date}} tarihinde geri aldınız. Uygulamayı yeniden kullanmak için aşağıdan okuyup onaylayın.",
+    "updated": "Metinler son onayınızdan bu yana değişti. Lütfen yeniden okuyup onaylayın.",
+    "noticeTitle": "Aydınlatma Metni",
+    "consentTitle": "Açık Rıza Metni",
+    "readNotice": "Aydınlatma metnini okudum ve anladım.",
+    "agree": "Kişisel ve sağlık verilerimin bu uygulamada açıklandığı şekilde işlenmesine açık rıza veriyorum.",
+    "accept": "Onayla ve devam et",
+    "without": "Uygulamayı kullanmak isteğe bağlıdır. Rıza vermeden uygulamayı kullanamazsınız, ancak tedaviniz değişmez: doktorunuz kayıtlarınızı yasanın gerektirdiği şekilde tutar. Rızanızı istediğiniz zaman Profil → Gizlilik bölümünden geri alabilirsiniz.",
+    "changed": "Metinler az önce değişti. Lütfen yeniden okuyun."
+  },
+  "privacy": {
+    "title": "Gizlilik (KVKK)",
+    "noticeSub": "Verileriniz nasıl işleniyor, haklarınız",
+    "consent": "Açık rıza",
+    "consentGiven": "{{date}} tarihinde verildi",
+    "consentNone": "Verilmedi",
+    "withdraw": "Geri al",
+    "withdrawTitle": "Rızanız geri alınsın mı?",
+    "withdrawMsg": "Yeniden onaylayana kadar uygulamayı kullanamazsınız ve kayıtlarınız bu cihazdan silinir. Doktorunuz tıbbi kayıtlarınızı yasanın gerektirdiği şekilde saklar; klinik yöneticilerine bilgi verilir.",
+    "accessLog": "Kayıtlarıma kim erişti",
+    "accessLogSub": "Başkalarının her görüntülemesi ve değişikliği",
+    "accessLogIntro": "Sizden başka birinin bu uygulamada kayıtlarınızı her açışı ya da değiştirişi.",
+    "accessLogEmpty": "Henüz kimse kayıtlarınıza erişmedi.",
+    "export": "Verilerimi indir",
+    "exportSub": "Bu uygulamada sizinle ilgili her şey, dosya olarak",
+    "delete": "Verilerimin silinmesini iste",
+    "deleteSub": "Kliniğe gönderilir, klinik yanıtlar",
+    "deleteTitle": "Silme talep edilsin mi?",
+    "deleteMsg": "Talebiniz klinik yöneticilerine gider. Tıbbi kayıtların yasal saklama süreleri vardır; bir kısmını saklamaları gerekebilir. Neyin silindiğini size bildirirler.",
+    "deleteNote": "Kliniğe mesaj",
+    "deleteSend": "Talebi gönder",
+    "deleteSent": "Talep gönderildi. Klinik size dönüş yapacak."
   }
 }

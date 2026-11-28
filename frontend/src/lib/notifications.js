@@ -3,11 +3,13 @@ import { db, getMeta, setMeta } from './db';
 import { api } from './api';
 import { desktop, isNative, plugin } from './native';
 import { apiUrl } from './apiUrl';
-import { fmtDateTime } from './format';
+import { serverIso } from './clock';
+import { fmtDateTime, fmtTime } from './format';
 import { formatMoney } from './money';
 import useSettings from '../store/settingsStore';
 import useAuthStore from '../store/authStore';
 import { toast } from '../store/uiStore';
+import { doctorName, patientName } from './people';
 
 // How notifications reach people.
 //
@@ -20,9 +22,13 @@ import { toast } from '../store/uiStore';
 //                   choice: the native QuarcNotify plugin checks
 //                   /api/notify/feed in the background (WorkManager, about
 //                   every 15 min) and shows a high-priority notification
-//   reminders       before a patient's appointments: scheduled on the
-//                   device (Android: LocalNotifications, fires with the app
-//                   closed; elsewhere: checked while the app is open)
+//   reminders       before each appointment — patients and doctors, each
+//                   with their own choice of times: scheduled on the device
+//                   (Android: LocalNotifications, fires with the app closed;
+//                   desktop/web: checked while the app is open, the desktop
+//                   app keeps running in the tray)
+//   morning summary doctors: "today N appointments, the first at …", sent by
+//                   the server at the chosen time (reaches every device)
 
 const lang = () => (i18n.language?.startsWith('tr') ? 'tr' : 'en');
 
@@ -39,6 +45,9 @@ export function notificationText(n, me = useAuthStore.getState().user) {
     title: p.title || '',
     excerpt: p.excerpt || '',
     when: fmtDateTime(p.start, lang()),
+    time: fmtTime(p.start, lang()),
+    count: p.count ?? '',
+    username: p.username || '',
     amount: p.amount != null ? formatMoney(p.amount, p.currency, lang()) : '',
     reason: p.reason ? t('notif.reason', { reason: p.reason }) : '',
     interpolation: { escapeValue: false },
@@ -53,6 +62,8 @@ export function notificationLink(n) {
   if (n.kind === 'link_request') return '/';
   if (['link_accepted', 'patient_activated', 'link_declined'].includes(n.kind) && p.patient_id) return `/patients/${p.patient_id}`;
   if (['payment_received', 'payplan_created', 'plan_created', 'note_shared'].includes(n.kind)) return '/records';
+  if (n.kind === 'daily_summary') return '/calendar';
+  if (n.kind === 'consent_withdrawn' || n.kind === 'deletion_request') return `/settings/admin?tab=patients${p.username ? `&q=${encodeURIComponent(p.username)}` : ''}`;
   return '/notifications';
 }
 
@@ -173,7 +184,7 @@ async function nativeSetup() {
       token = (await api('/api/notify/device-token', { method: 'POST' })).token;
       await setMeta('device_token', token);
     }
-    await QN.configure({ baseUrl: apiUrl(''), token, after: new Date().toISOString() });
+    await QN.configure({ baseUrl: apiUrl(''), token, after: serverIso() });
     if (!openListener) {
       // A notification shown by the background check was tapped.
       openListener = QN.addListener('open', ({ url }) => url && navigateTo(url));
@@ -248,44 +259,60 @@ export async function stopNotifications() {
   }
 }
 
-// ---- appointment reminders (patients) ------------------------------------------------------
+// ---- appointment reminders (patients and doctors) -------------------------------------------
 
 const FIRED_KEY = 'quarc_appointment_reminders_fired';
 
-function reminderText(appt, minutes, doctorName) {
+/** The reminder times (minutes before) this account chose on this device. */
+const reminderTimes = (me) => {
+  const s = useSettings.getState();
+  return (me?.kind === 'doctor' ? s.doctorReminders : s.reminders) || [];
+};
+
+function reminderText(appt, minutes, who) {
   const t = i18n.t.bind(i18n);
-  const when = minutes >= 1440 ? t('reminders.tomorrowAt', { time: fmtDateTime(appt.start, lang()) }) : t('reminders.soonAt', { time: fmtDateTime(appt.start, lang()) });
-  return { title: t('reminders.title', { title: appt.title || t('appt.defaultTitle') }), body: `${doctorName ? `${doctorName} · ` : ''}${when}` };
+  const time = minutes >= 1440 ? fmtDateTime(appt.start, lang()) : fmtTime(appt.start, lang());
+  const when = minutes >= 1440 ? t('reminders.tomorrowAt', { time }) : t('reminders.soonAt', { time });
+  return { title: t('reminders.title', { title: appt.title || t('appt.defaultTitle') }), body: `${who ? `${who} · ` : ''}${when}` };
 }
 
-/** Upcoming scheduled appointments of this patient, with the doctor's name. */
+/**
+ * Upcoming scheduled appointments of this account, soonest first, with the
+ * other side's name (a patient sees the doctor, a doctor the patient).
+ */
 async function upcoming(me) {
+  const doctor = me.kind === 'doctor';
   const now = new Date().toISOString();
-  const list = (await db.appointments.where('start').above(now).toArray()).filter(
-    (a) => !a.is_deleted && a.status === 'scheduled' && a.patient_id === me.id
-  );
+  // A doctor has many: the next two weeks (re-planned after every sync). A
+  // patient's few are all planned, even months ahead.
+  const until = new Date(Date.now() + (doctor ? 14 : 3660) * 86400000).toISOString();
+  const list = (await db.appointments.where('start').between(now, until).toArray())
+    .filter((a) => !a.is_deleted && a.status === 'scheduled' && (doctor ? a.doctor_id === me.id : a.patient_id === me.id))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  if (doctor) {
+    const patients = new Map((await db.patient_profiles.toArray()).map((p) => [p.id, p]));
+    return list.map((a) => ({ appt: a, who: patientName(patients.get(a.patient_id), '') }));
+  }
   const doctors = new Map((await db.doctor_profiles.toArray()).map((d) => [d.id, d]));
-  return list.map((a) => {
-    const d = doctors.get(a.doctor_id);
-    return { appt: a, doctorName: d ? [d.title, d.first_name, d.last_name].filter(Boolean).join(' ') : '' };
-  });
+  return list.map((a) => ({ appt: a, who: doctorName(doctors.get(a.doctor_id), '') }));
 }
 
 /** Android: (re)schedule system reminders for the next appointments; called after every sync. */
 export async function scheduleReminders() {
   const me = useAuthStore.getState().user;
   const LN = plugin('LocalNotifications');
-  if (!LN || me?.kind !== 'patient') return;
-  const { reminders, notifications } = useSettings.getState();
+  if (!LN || !me) return;
+  const { notifications } = useSettings.getState();
+  const reminders = reminderTimes(me);
   const pending = await LN.getPending().catch(() => ({ notifications: [] }));
   const ours = (pending.notifications || []).filter((n) => n.extra?.reminder);
   const wanted = [];
   if (notifications) {
-    for (const { appt, doctorName } of await upcoming(me)) {
+    for (const { appt, who } of await upcoming(me)) {
       for (const minutes of reminders) {
         const at = Date.parse(appt.start) - minutes * 60000;
         if (at <= Date.now() + 30000) continue;
-        const { title, body } = reminderText(appt, minutes, doctorName);
+        const { title, body } = reminderText(appt, minutes, who);
         wanted.push({
           id: hash32(`${appt.id}|${minutes}|${appt.start}`),
           title,
@@ -310,8 +337,9 @@ export function startReminderLoop() {
   if (isNative()) return () => {};
   const tick = async () => {
     const me = useAuthStore.getState().user;
-    const { reminders, notifications } = useSettings.getState();
-    if (me?.kind !== 'patient' || !notifications) return;
+    const { notifications } = useSettings.getState();
+    const reminders = reminderTimes(me);
+    if (!me || !notifications || !reminders.length) return;
     let fired = {};
     try {
       fired = JSON.parse(localStorage.getItem(FIRED_KEY) || '{}');
@@ -319,13 +347,13 @@ export function startReminderLoop() {
       /* ignore */
     }
     const now = Date.now();
-    for (const { appt, doctorName } of await upcoming(me)) {
+    for (const { appt, who } of await upcoming(me)) {
       for (const minutes of reminders) {
         const at = Date.parse(appt.start) - minutes * 60000;
         const key = `${appt.id}|${minutes}|${appt.start}`;
         if (at <= now && at > now - 10 * 60000 && !fired[key]) {
           fired[key] = now;
-          const { title, body } = reminderText(appt, minutes, doctorName);
+          const { title, body } = reminderText(appt, minutes, who);
           toast(`${title} — ${body}`, { kind: 'info', duration: 10000 });
           systemNotify(key, title, body, false, `/calendar?appointment=${appt.id}`);
         }

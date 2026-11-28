@@ -11,6 +11,7 @@ const { validId } = require('../sync/fields');
 const { fanout } = require('../lib/fanout');
 const { doctorName } = require('../lib/names');
 const hub = require('../lib/hub');
+const { audit, ipOf } = require('../lib/audit');
 
 const router = express.Router();
 
@@ -47,7 +48,7 @@ router.post('/patients', (req, res) => {
   }
   if (clinicId) {
     const c = db.prepare('SELECT doctor_id FROM clinics WHERE id = ? AND is_deleted = 0').get(clinicId);
-    if (!c || c.doctor_id !== req.user.id) return res.status(400).json({ error: 'Unknown clinic' });
+    if (!c || c.doctor_id !== req.user.id) return res.status(400).json({ error: 'Unknown clinic', code: 'invalid' });
   }
   const { result, effects } = runServerWrite(req.user, (ctx) => {
     const account = A.createAccount(ctx.db, {
@@ -66,8 +67,9 @@ router.post('/patients', (req, res) => {
       clinicId,
     });
     ctx.affect([req.user.id]);
+    audit(ctx.db, { actor: req.user, action: 'patient_created', patientId: account.id, ip: ctx.ip });
     return { account, link };
-  });
+  }, { ip: ipOf(req) });
   fanout(effects);
   res.status(201).json({
     patient_id: result.account.id,
@@ -79,30 +81,49 @@ router.post('/patients', (req, res) => {
 function linkedPatient(req, res) {
   const id = req.params.id;
   if (!activeLink(getDb(), req.user.id, id)) {
-    res.status(404).json({ error: 'Not one of your patients' });
+    res.status(404).json({ error: 'Not one of your patients', code: 'not_found' });
     return null;
   }
   return getDb().prepare("SELECT * FROM accounts WHERE id = ? AND kind = 'patient'").get(id);
 }
 
+/**
+ * Who may hand out a sign-in code for a patient: any of their doctors while the
+ * account has never been used (the first code, or a fresh one when it
+ * expired); once the patient has signed in, a new code means a password reset
+ * — that is for admins only, never the patient's (creator) doctor, so a doctor
+ * can't take over a patient's account.
+ */
+const mayIssueCode = (user, account) => !!user.is_admin || !account.activated_at;
+
 /** The current QR / code of a patient who hasn't signed in yet. */
 router.get('/patients/:id/activation', (req, res) => {
   const account = linkedPatient(req, res);
   if (!account) return;
-  res.json({ status: account.status, activation: A.activationInfo(account) });
+  const may = mayIssueCode(req.user, account);
+  res.json({ status: account.status, activated: !!account.activated_at, can_reset: may, activation: may ? A.activationInfo(account) : null });
 });
 
 /**
- * New code. For a patient who already has a password this is the password
- * reset: they're signed out everywhere and set a new one with the new code.
+ * New code. Before the first sign-in: a fresh code. For a patient who already
+ * has a password this is a password reset (admins only): they're signed out
+ * everywhere and set a new one with the new code.
  */
 router.post('/patients/:id/activation', (req, res) => {
   const account = linkedPatient(req, res);
   if (!account) return;
-  if (account.status === 'disabled') return res.status(409).json({ error: 'This account is disabled.' });
-  const fresh = A.resetActivation(getDb(), account.id);
+  if (!mayIssueCode(req.user, account)) {
+    return res.status(403).json({ error: 'Only an admin can reset the password of a patient who has signed in.', code: 'admin_only' });
+  }
+  if (account.status === 'disabled') return res.status(409).json({ error: 'This account is disabled.', code: 'disabled' });
+  const db = getDb();
+  const fresh = db.transaction(() => {
+    const f = A.resetActivation(db, account.id);
+    audit(db, { actor: req.user, action: account.activated_at ? 'password_reset' : 'code_renewed', patientId: account.id, ip: ipOf(req) });
+    return f;
+  })();
   hub.disconnect(account.id);
-  res.json({ status: fresh.status, activation: A.activationInfo(fresh) });
+  res.json({ status: fresh.status, activated: !!fresh.activated_at, can_reset: true, activation: A.activationInfo(fresh) });
 });
 
 /** Ask an existing patient (by username) to join this doctor's list; they approve in their app. */
@@ -138,8 +159,9 @@ router.post('/links', (req, res) => {
     ctx.touch('doctor_profiles', 'id = ?', [req.user.id]);
     ctx.affect([req.user.id, patient.id]);
     ctx.notify(patient.id, 'link_request', { doctor_id: req.user.id, doctor_name: doctorName(ctx.db, req.user.id), link_id: link.id }, 'high');
+    audit(ctx.db, { actor: req.user, action: 'link_request', patientId: patient.id, ip: ctx.ip });
     return link;
-  });
+  }, { ip: ipOf(req) });
   fanout(effects);
   res.status(201).json({ link: outRow(req.user, 'links', result) });
 });
@@ -148,8 +170,8 @@ router.post('/links', (req, res) => {
 router.delete('/links/:id', (req, res) => {
   const db = getDb();
   const link = db.prepare('SELECT * FROM links WHERE id = ? AND doctor_id = ?').get(req.params.id, req.user.id);
-  if (!link) return res.status(404).json({ error: 'Request not found' });
-  if (link.status !== 'pending') return res.status(409).json({ error: 'Only a waiting request can be withdrawn.' });
+  if (!link) return res.status(404).json({ error: 'Request not found', code: 'not_found' });
+  if (link.status !== 'pending') return res.status(409).json({ error: 'Only a waiting request can be withdrawn.', code: 'not_pending' });
   const { effects } = runServerWrite(req.user, (ctx) => {
     ctx.db.prepare("UPDATE links SET status = 'withdrawn', responded_at = ?, seq = ? WHERE id = ?").run(nowIso(), nextSeq(), link.id);
     ctx.affect([link.doctor_id, link.patient_id]);

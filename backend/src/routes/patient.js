@@ -5,13 +5,14 @@ const { getDb, nextSeq, nowIso } = require('../db');
 const { runServerWrite } = require('../sync/engine');
 const { fanout } = require('../lib/fanout');
 const { patientName } = require('../lib/names');
+const { audit, ipOf } = require('../lib/audit');
 
 const router = express.Router();
 
 function pendingLink(req, res) {
   const link = getDb().prepare('SELECT * FROM links WHERE id = ? AND patient_id = ?').get(req.params.id, req.user.id);
   if (!link || link.status !== 'pending') {
-    res.status(404).json({ error: 'This request is no longer waiting for an answer.' });
+    res.status(404).json({ error: 'This request is no longer waiting for an answer.', code: 'not_pending' });
     return null;
   }
   return link;
@@ -34,7 +35,8 @@ router.post('/links/:id/accept', (req, res) => {
     ctx.affect([link.doctor_id, link.patient_id]);
     ctx.notify(link.doctor_id, 'link_accepted', { patient_id: link.patient_id, patient_name: patientName(db, link.patient_id) });
     markRequestRead(db, link);
-  });
+    audit(db, { actor: req.user, action: 'link_accepted', patientId: link.patient_id, target: `account:${link.doctor_id}`, ip: ctx.ip });
+  }, { ip: ipOf(req) });
   fanout(effects);
   res.json({ ok: true });
 });
@@ -49,7 +51,8 @@ router.post('/links/:id/decline', (req, res) => {
     // The doctor doesn't see the patient's profile, so only the username is known to them.
     ctx.notify(link.doctor_id, 'link_declined', { patient_id: link.patient_id, patient_name: link.patient_username });
     markRequestRead(db, link);
-  });
+    audit(db, { actor: req.user, action: 'link_declined', patientId: link.patient_id, target: `account:${link.doctor_id}`, ip: ctx.ip });
+  }, { ip: ipOf(req) });
   fanout(effects);
   res.json({ ok: true });
 });

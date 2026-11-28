@@ -5,6 +5,8 @@ services:
       dockerfile: Dockerfile
     volumes:
       - appointment_data:/app/data
+      # Encrypted backups (nightly + bash backup.sh) land here on the host.
+      - ./backups:/app/backups
     environment:
       - PORT=3010
       - DB_PATH=/app/data/appointment.db
@@ -22,6 +24,15 @@ services:
       - VAPID_SUBJECT=${VAPID_SUBJECT:-mailto:admin@example.com}
       - CORS_ORIGINS=${CORS_ORIGINS:-}
       - MIN_APP_VERSION=${MIN_APP_VERSION:-}
+      # Backups are encrypted with this key (openssl rand -base64 32). Keep a
+      # copy of .env somewhere safe AWAY from the backups: without the key
+      # they can't be opened. Unset = no nightly backups (a warning in the logs).
+      - BACKUP_KEY=${BACKUP_KEY:-}
+      - BACKUP_DIR=/app/backups
+      - BACKUP_HOUR_UTC=${BACKUP_HOUR_UTC:-1}
+      - BACKUP_KEEP_DAYS=${BACKUP_KEEP_DAYS:-30}
+      # The audit log (who opened/changed which record) is kept this long.
+      - AUDIT_KEEP_DAYS=${AUDIT_KEEP_DAYS:-730}
     restart: unless-stopped
     networks:
       - app-network

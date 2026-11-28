@@ -20,6 +20,9 @@ const T = {
     link_accepted: ['Request accepted', '{patient} accepted your request'],
     link_declined: ['Request declined', '{patient} declined your request'],
     patient_activated: ['Patient signed in', '{patient} activated their account'],
+    daily_summary: ["Today's appointments: {count}", 'The first at {time}'],
+    consent_withdrawn: ['Consent withdrawn', '{patient} (@{username}) withdrew their KVKK consent'],
+    deletion_request: ['Data deletion request', '{patient} (@{username}): {excerpt}'],
     reason: ' — "{reason}"',
   },
   tr: {
@@ -38,6 +41,9 @@ const T = {
     link_accepted: ['İstek kabul edildi', '{patient} isteğinizi kabul etti'],
     link_declined: ['İstek reddedildi', '{patient} isteğinizi reddetti'],
     patient_activated: ['Hasta giriş yaptı', '{patient} hesabını etkinleştirdi'],
+    daily_summary: ['Bugün {count} randevu', 'İlki saat {time}'],
+    consent_withdrawn: ['Açık rıza geri alındı', '{patient} (@{username}) KVKK açık rızasını geri aldı'],
+    deletion_request: ['Veri silme talebi', '{patient} (@{username}): {excerpt}'],
     reason: ' — "{reason}"',
   },
 };
@@ -59,6 +65,15 @@ function formatWhen(iso, lang, tz) {
     });
   } catch {
     return iso.slice(0, 16).replace('T', ' ');
+  }
+}
+
+function formatTime(iso, lang, tz) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleTimeString(lang === 'tr' ? 'tr-TR' : 'en-GB', { timeZone: tz || 'Europe/Istanbul', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return iso.slice(11, 16);
   }
 }
 
@@ -86,6 +101,9 @@ function render(notification, { lang = 'tr', tz } = {}) {
     title: p.title || '',
     excerpt: p.excerpt || '',
     when: formatWhen(p.start, lang, tz),
+    time: formatTime(p.start, lang, tz),
+    count: p.count ?? '',
+    username: p.username || '',
     amount: p.amount != null ? formatMoney(p.amount, p.currency, lang) : '',
     reason: p.reason ? fill(L.reason, { reason: p.reason }) : '',
   };
@@ -100,6 +118,8 @@ function render(notification, { lang = 'tr', tz } = {}) {
 function urlFor(n, p) {
   if (p.appointment_id) return `/calendar?appointment=${encodeURIComponent(p.appointment_id)}`;
   if (n.kind === 'link_request') return '/';
+  if (n.kind === 'daily_summary') return '/calendar';
+  if (n.kind === 'consent_withdrawn' || n.kind === 'deletion_request') return '/settings/admin?tab=patients';
   return '/notifications';
 }
 

@@ -27,7 +27,8 @@
     "timePh": "hh:mm",
     "badDate": "Enter a date as dd.mm.yyyy",
     "badTime": "Enter a time as hh:mm (24-hour)",
-    "pickDate": "Pick a date"
+    "pickDate": "Pick a date",
+    "retry": "Try again"
   },
   "time": {
     "today": "Today",
@@ -514,7 +515,8 @@
     "resetTitle": "Reset the password?",
     "resetMsg": "{{name}} will be signed out on every device and needs the new code to set a new password.",
     "qrTitle": "First sign-in — {{name}}",
-    "alreadyActive": "The account is already active."
+    "alreadyActive": "The account is already active.",
+    "adminOnly": "Forgot their password? Only a clinic admin can reset it (Settings → Administration → Patients) — for the patient's safety, not even their own doctor."
   },
   "clinics": {
     "title": "Clinics",
@@ -535,8 +537,8 @@
     "deleteMsg": "\"{{name}}\" will be removed from the list. Past appointments keep their clinic."
   },
   "admin": {
-    "title": "Doctor accounts",
-    "sub": "Add doctors, reset passwords",
+    "title": "Administration",
+    "sub": "Doctors, patient passwords, audit log, KVKK",
     "intro": "Doctors sign in with accounts you create here. Each new doctor gets a QR code and a code to set their own password.",
     "addDoctor": "Add doctor",
     "badge": "Admin",
@@ -554,7 +556,24 @@
     "resetTitle": "Reset the password?",
     "resetMsg": "{{name}} is signed out everywhere and sets a new password with the new code.",
     "none": "No doctors",
-    "offline": "Account administration needs a connection to the server."
+    "offline": "Account administration needs a connection to the server.",
+    "tab": {
+      "doctors": "Doctors",
+      "patients": "Patients",
+      "audit": "Audit log",
+      "kvkk": "KVKK"
+    },
+    "patientsIntro": "Find a patient to reset a forgotten password. A reset signs them out everywhere; they set a new password with the new code.",
+    "searchPatients": "Name or username",
+    "noPatients": "No patients found",
+    "resetWaiting": "Reset — waiting",
+    "consentWithdrawn": "Consent withdrawn",
+    "consentMissing": "No consent",
+    "accessLog": "Access log",
+    "resetPatientTitle": "Reset the password?",
+    "resetPatientMsg": "{{name}} is signed out on every device and sets a new password with the new code. Give the code only to the patient themself.",
+    "newCodeMsg": "A new first sign-in code for {{name}}; the old one stops working.",
+    "auditIntro": "Who opened or changed which record, sign-ins, password resets and consent — never the contents themselves."
   },
   "notifications": {
     "none": "No notifications",
@@ -632,6 +651,18 @@
     "patient_activated": {
       "title": "Patient signed in",
       "body": "{{patient}} activated their account"
+    },
+    "daily_summary": {
+      "title": "Today's appointments: {{count}}",
+      "body": "The first at {{time}}"
+    },
+    "consent_withdrawn": {
+      "title": "Consent withdrawn",
+      "body": "{{patient}} (@{{username}}) withdrew their KVKK consent"
+    },
+    "deletion_request": {
+      "title": "Data deletion request",
+      "body": "{{patient}} (@{{username}}): {{excerpt}}"
     }
   },
   "reminders": {
@@ -687,7 +718,11 @@
     "unsyncedMsg_other": "{{count}} changes made on this device haven't reached the server yet. Signing out now loses them.",
     "signOutAnyway": "Sign out anyway",
     "doctorProfile": "Doctor profile",
-    "myInfo": "My information"
+    "myInfo": "My information",
+    "morningSummary": "Morning summary",
+    "morningSummaryHint": "A notification with the day's appointments — on every device, even with the app closed.",
+    "summaryAt": "Time",
+    "doctorRemindersHint": "Before each of your appointments, on this device."
   },
   "sync": {
     "synced": "Synced",
@@ -701,7 +736,8 @@
     "pending_one": "{{count}} change to upload",
     "pending_other": "{{count}} changes to upload",
     "signInAgain": "Sign in again",
-    "rejected": "A change couldn't be saved on the server and was undone."
+    "rejected": "A change couldn't be saved on the server and was undone.",
+    "consent": "Consent needed"
   },
   "weather": {
     "title": "Weather",
@@ -772,5 +808,180 @@
     "requiredTitle": "Update required",
     "requiredBody": "This version ({{current}}) no longer works with the server. Update the app to keep using it.",
     "checkAgainDone": "I already updated — check again"
+  },
+  "errors": {
+    "network": "No connection to the server. Try again when you're online.",
+    "unknown": "Something went wrong. Please try again.",
+    "unauthenticated": "Your session has ended. Please sign in again.",
+    "forbidden": "You're not allowed to do this.",
+    "admin_only": "Only an admin can do this.",
+    "consent_required": "Please accept the privacy notice first.",
+    "not_found": "Not found — it may have been removed.",
+    "too_large": "That's too large to send.",
+    "invalid": "Some of the information isn't valid.",
+    "server_error": "The server had a problem. Please try again in a moment.",
+    "invalid_username": "Usernames are 3–32 characters: a–z, 0–9, dot, dash or underscore.",
+    "taken": "This username is taken.",
+    "disabled": "This account is disabled.",
+    "not_pending": "This request is no longer waiting for an answer.",
+    "already_linked": "Already your patient.",
+    "already_requested": "A request is already waiting for this patient.",
+    "own_account": "You can't do this to your own account.",
+    "last_admin": "There must always be at least one admin.",
+    "required": "Please fill in the required fields.",
+    "rate_limited": "Too many attempts. Try again in a few minutes.",
+    "invalid_login": "Wrong username or password.",
+    "pending": "This account hasn't been activated yet.",
+    "wrong_kind": "This account is of the other kind (doctor / patient).",
+    "short": "The password must be at least 8 characters.",
+    "too_long": "That's too long.",
+    "wrong_password": "The current password is wrong.",
+    "code_format": "Enter your username and the 6-digit code.",
+    "no_match": "This username and code don't match an account waiting for its first sign-in.",
+    "expired": "This code has expired. Ask for a new one.",
+    "version_changed": "The texts have just changed — please read them again."
+  },
+  "audit": {
+    "onePatient": "This patient",
+    "allActions": "All actions",
+    "none": "Nothing recorded yet",
+    "system": "System",
+    "more": "Show more",
+    "action": {
+      "record_view": "Viewed the record",
+      "record_change": "Changed the record",
+      "login": "Signed in",
+      "login_failed": "Failed sign-in",
+      "logout": "Signed out",
+      "password_reset": "Password reset",
+      "password_change": "Changed own password",
+      "password_set": "Set a new password",
+      "code_renewed": "New sign-in code",
+      "activated": "First sign-in",
+      "consent_given": "Consent given",
+      "consent_withdrawn": "Consent withdrawn",
+      "deletion_request": "Deletion request",
+      "data_export": "Downloaded own data",
+      "patient_created": "Patient account created",
+      "doctor_created": "Doctor account created",
+      "link_request": "Asked to add a patient",
+      "link_accepted": "Accepted a doctor",
+      "link_declined": "Declined a doctor",
+      "account_disabled": "Account disabled",
+      "account_enabled": "Account enabled",
+      "admin_granted": "Made admin",
+      "admin_revoked": "Admin rights removed",
+      "privacy_settings": "KVKK texts changed"
+    },
+    "op": {
+      "create": "new",
+      "delete": "deleted"
+    },
+    "table": {
+      "appointments": "Appointment",
+      "appointment_notes": "Appointment note",
+      "patient_notes": "Clinical note",
+      "treatment_plans": "Treatment plan",
+      "treatment_items": "Treatment step",
+      "payment_plans": "Payment plan",
+      "payments": "Payment",
+      "patient_profiles": "Patient information",
+      "doctor_profiles": "Doctor profile",
+      "clinics": "Clinic",
+      "links": "Doctor link"
+    },
+    "field": {
+      "start": "time",
+      "end": "end",
+      "status": "status",
+      "title": "title",
+      "body": "text",
+      "notes": "notes",
+      "clinic_id": "clinic",
+      "paid_at": "paid",
+      "amount": "amount",
+      "due_date": "due date",
+      "shared": "sharing",
+      "is_deleted": "removed",
+      "phone": "phone",
+      "email": "email",
+      "address": "address",
+      "first_name": "first name",
+      "last_name": "last name",
+      "birth_date": "birth date",
+      "photo": "photo"
+    },
+    "section": {
+      "patient": "patient record",
+      "overview": "overview",
+      "appointments": "appointments",
+      "notes": "notes",
+      "treatment": "treatment",
+      "payments": "payments",
+      "appointment": "an appointment"
+    }
+  },
+  "kvkk": {
+    "intro": "The information notice and the explicit consent patients accept before their records are shown (KVKK). The standard texts are used unless you write your own. Fill in the data controller — the clinic or the doctor running this app.",
+    "controller": "Data controller",
+    "controllerHint": "Shown in the notice. Patients use these to contact you about their data.",
+    "c": {
+      "name": "Name (clinic or doctor)",
+      "address": "Address",
+      "phone": "Phone",
+      "email": "Email",
+      "kep": "KEP address"
+    },
+    "texts": "Texts",
+    "textsHint": "Leave a box empty to use the standard text. Your own text replaces it completely; {{controller}} and {{controllerContact}} are filled in.",
+    "showNotice": "Show the notice",
+    "showConsent": "Show the consent",
+    "t": {
+      "notice_tr": "Notice (Turkish)",
+      "notice_en": "Notice (English)",
+      "consent_tr": "Consent (Turkish)",
+      "consent_en": "Consent (English)"
+    },
+    "useDefault": "Empty = the standard text",
+    "version": "Version {{version}}",
+    "saveTitle": "Save the new texts?",
+    "saveMsg": "This is a new version: every patient is asked to read and accept it the next time they open the app."
+  },
+  "consent": {
+    "title": "Your personal data",
+    "intro": "Please read how your data is processed (KVKK) before you see your records.",
+    "offline": "Connect to the internet to load the texts.",
+    "withdrawnOn": "You withdrew your consent on {{date}}. To use the app again, read and accept it below.",
+    "updated": "The texts have changed since you last accepted them. Please read and accept them again.",
+    "noticeTitle": "Information notice (Aydınlatma Metni)",
+    "consentTitle": "Explicit consent (Açık Rıza)",
+    "readNotice": "I have read and understood the information notice.",
+    "agree": "I give my explicit consent to my personal and health data being processed in this app as described.",
+    "accept": "Accept and continue",
+    "without": "The app is optional. Without consent you can't use it, but your treatment doesn't change: your doctor keeps your records as the law requires. You can withdraw consent at any time in Profile → Privacy.",
+    "changed": "The texts have just changed. Please read them again."
+  },
+  "privacy": {
+    "title": "Privacy (KVKK)",
+    "noticeSub": "How your data is processed, and your rights",
+    "consent": "Explicit consent",
+    "consentGiven": "Given on {{date}}",
+    "consentNone": "Not given",
+    "withdraw": "Withdraw",
+    "withdrawTitle": "Withdraw your consent?",
+    "withdrawMsg": "You won't be able to use the app until you accept again, and your records are removed from this device. Your doctor keeps your medical records as the law requires; the clinic's admins are informed.",
+    "accessLog": "Who accessed my records",
+    "accessLogSub": "Every view and change by others",
+    "accessLogIntro": "Each time someone other than you opened or changed your records in this app.",
+    "accessLogEmpty": "Nobody has accessed your records yet.",
+    "export": "Download my data",
+    "exportSub": "Everything about you in this app, as a file",
+    "delete": "Ask for my data to be deleted",
+    "deleteSub": "Sent to the clinic, who answer it",
+    "deleteTitle": "Ask for deletion?",
+    "deleteMsg": "Your request goes to the clinic's admins. Medical records have legal retention periods, so they may keep some of it; they will tell you what is deleted.",
+    "deleteNote": "Message to the clinic",
+    "deleteSend": "Send the request",
+    "deleteSent": "Request sent. The clinic will get back to you."
   }
 }

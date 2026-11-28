@@ -1,39 +1,39 @@
 #!/usr/bin/env bash
 # ============================================================
-#  Quarc Appointment — Data Backup
+#  Quarc Appointment — Backup now
 #  Run from the project directory:   bash backup.sh
 #
-#  Creates ./backup_YYYYMMDD_HHMMSS/ with
-#    appointment.db — every account, patient record, appointment, plan, payment
-#    .env           — APP_SECRET (keep it: same secret = everyone stays signed in)
+#  Writes ./backups/manual-YYYYMMDD-HHMMSS.db.enc — the whole database
+#  (accounts, patient records, appointments, plans, payments, audit log),
+#  encrypted with BACKUP_KEY from .env. Nightly backups land in the same
+#  folder automatically (nightly-YYYY-MM-DD.db.enc).
 #
-#  This holds medical information. Store the copy somewhere safe and private.
+#  The backup files are safe to copy anywhere (another disk, cloud storage):
+#  without the key they are unreadable. The key is NOT in them — keep a copy
+#  of .env somewhere safe and separate (password manager, USB stick), never
+#  next to the backups. Without it no backup can be restored.
 # ============================================================
 set -e
 
-BACKUP_DIR="./backup_$(date +%Y%m%d_%H%M%S)"
-mkdir -p "$BACKUP_DIR"
-chmod 700 "$BACKUP_DIR"
-echo "Backing up to $BACKUP_DIR ..."
+if ! grep -qE '^BACKUP_KEY=.+' .env 2>/dev/null; then
+  echo "ERROR: BACKUP_KEY is not set in .env."
+  echo "  Add one (once, then never change it):  echo \"BACKUP_KEY=\$(openssl rand -base64 32)\" >> .env"
+  echo "  Then: docker compose up -d backend"
+  exit 1
+fi
 
-BACKEND=$(docker compose ps -q backend)
-if [ -z "$BACKEND" ]; then
+if [ -z "$(docker compose ps -q backend)" ]; then
   echo "ERROR: backend container not running. Start it first: docker compose up -d backend"
   exit 1
 fi
 
-# The database runs in WAL mode: fold recent writes into the main file first,
-# so the copy is complete on its own.
-echo "  · Checkpointing WAL ..."
-docker exec "$BACKEND" node -e "require('/app/src/db').getDb().pragma('wal_checkpoint(TRUNCATE)')" 2>/dev/null || true
-
-echo "  · Exporting appointment.db ..."
-docker cp "$BACKEND:/app/data/appointment.db" "$BACKUP_DIR/appointment.db"
-
-echo "  · Copying .env ..."
-cp .env "$BACKUP_DIR/.env"
-chmod 600 "$BACKUP_DIR"/*
-
+mkdir -p backups
+chmod 700 backups 2>/dev/null || true
+FILE=$(docker compose exec -T backend node src/tools/backupTool.js backup | tail -1)
+NAME=$(basename "$FILE")
 echo ""
-echo "Backup complete: $BACKUP_DIR ($(du -sh "$BACKUP_DIR/appointment.db" | awk '{print $1}'))"
-echo "Move it to a new server with:  scp -r $BACKUP_DIR user@new-server:~/Quarc_Appointment/"
+echo "Backup complete: backups/$NAME ($(du -h "backups/$NAME" | awk '{print $1}'), encrypted)"
+echo ""
+echo "To move to a new server:"
+echo "  scp backups/$NAME user@new-server:~/Quarc_Appointment/backups/"
+echo "  and bring .env separately (it holds APP_SECRET and BACKUP_KEY)."

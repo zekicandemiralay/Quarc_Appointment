@@ -9,8 +9,9 @@ are not Quarc users) and its own weather. It needs no other Quarc app.
 
 **For doctors**
 - Create a patient account by choosing a username → the app shows a **QR code + 6-digit code**
-  to hand over (print, share, or show on screen). Re-show it until the patient signs in; make a
-  new one any time (that is also how a forgotten password is reset).
+  to hand over (print, share, or show on screen). Re-show it (or make a new one) until the patient
+  signs in. After that, a forgotten password is reset **only by an admin** — not even by the
+  patient's own doctor, so no doctor can take over a patient's account.
 - Add a patient who already has an account (from another doctor) by username — the patient
   **approves** the request in their app.
 - Calendar (month / week / day / list) with the weather forecast; tap a free slot to book. The
@@ -23,7 +24,11 @@ are not Quarc users) and its own weather. It needs no other Quarc app.
 - **Clinics** list (name, address, phone, colour) — patients pick from it where they are treated.
 - An **important notification** the moment a patient cancels (red banner, push, Android
   high-priority notification).
-- Admin doctors manage doctor accounts (add, reset, disable, make admin).
+- **Reminders**: before each appointment (5 min – 1 h, chosen per device) and a **morning summary**
+  of the day at a chosen time (sent by the server, so it reaches every device).
+- Admins (Settings → Administration): doctor accounts (add, reset, disable, make admin), patients'
+  password resets, the **audit log** (who viewed or changed which record, sign-ins, resets,
+  consent) and the **KVKK texts** (data controller details, own texts if wanted).
 
 **For patients**
 - First sign-in: scan the QR code (or type username + code), see the username, set a password
@@ -37,6 +42,11 @@ are not Quarc users) and its own weather. It needs no other Quarc app.
   (stays in the calendar as cancelled, with its notes).
 - Records: treatment, payments and shared notes — read only.
 - Reminders before appointments (1 day / 3 h / 2 h / 1 h / 30 min).
+- **KVKK**: before anything else, the information notice (aydınlatma metni) and explicit consent
+  (açık rıza) — asked again when the texts change. Profile → Privacy: the texts, withdraw consent,
+  **who accessed my records** (every view and change by others), **download my data** (a JSON
+  file), ask for deletion (goes to the clinic's admins; medical records have legal retention
+  periods).
 
 Türkçe by default, English selectable (Settings → Language, or the button on the sign-in screen); light / dark / system theme.
 
@@ -54,13 +64,16 @@ cd Quarc_Appointment
 cp .env.example .env
 #   APP_SECRET=$(openssl rand -hex 32)       ← its own secret, NOT the Quarc JWT_SECRET
 #   ADMIN_PASSWORD=…                          ← or leave empty and read it from the logs
+#   BACKUP_KEY=$(openssl rand -base64 32)    ← encrypts the backups; keep a copy of .env elsewhere
 #   VAPID keys (optional, for web push):  cd backend && npx web-push generate-vapid-keys
 bash deploy.sh
 bash check.sh
 ```
 
 Open `https://quarcnet0.tail84500c.ts.net:4010`, choose **Doctor**, sign in as `admin` and set up
-your profile and first clinic. Add other doctors in Settings → Doctor accounts.
+your profile and first clinic. Then **Settings → Administration → KVKK**: fill in the data
+controller (the clinic or doctor running the app) — it appears in the notice patients accept.
+Add other doctors under Administration → Doctors.
 
 No `ADMIN_PASSWORD`? It is printed once: `docker compose logs backend | grep -A3 "first admin"`.
 
@@ -75,21 +88,27 @@ No `ADMIN_PASSWORD`? It is printed once: `docker compose logs backend | grep -A3
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` | empty | Web Push; without them notifications still work in the app and on Android |
 | `CORS_ORIGINS` | empty | Extra origins allowed to call the API with the session (the app's own address and the Android app are always allowed) |
 | `MIN_APP_VERSION` | empty | Oldest Android / desktop version that still works with the server (e.g. `1.2.0`); older apps show **Update required** |
+| `BACKUP_KEY` | empty | Encrypts the backups (AES-256-GCM). Empty = no nightly backups. **Never change it** (old backups need it) |
+| `BACKUP_HOUR_UTC` / `BACKUP_KEEP_DAYS` | `1` / `30` | Nightly backup after this hour (UTC), newest N kept |
+| `AUDIT_KEEP_DAYS` | `730` | How long the audit log is kept |
 
 ### Updating, backup, restore
 
 ```bash
 bash deploy.sh                 # git pull + rebuild (or: deploy.sh frontend|backend)
-bash backup.sh                 # → ./backup_YYYYMMDD_HHMMSS/ (appointment.db + .env)
-bash restore.sh <backup-dir>
-bash check.sh                  # containers, HTTPS + HTTP/2, API, sign-in
+bash backup.sh                 # → backups/manual-YYYYMMDD-HHMMSS.db.enc (encrypted)
+bash restore.sh backups/nightly-2026-12-01.db.enc
+bash check.sh                  # containers, HTTPS + HTTP/2, API, sign-in, backups
 ```
 
-`appointment.db` holds **medical and personal information**: keep backups private (the script
-makes them readable by you only) and off the server. After a restore, devices notice the
-database changed and download everything again by themselves.
+**Backups run by themselves** every night (`backups/nightly-YYYY-MM-DD.db.enc`, 30 kept), encrypted
+with `BACKUP_KEY`. The files are unreadable without the key, so copy `backups/` anywhere (another
+disk, cloud storage) — but keep `.env` (the key) **somewhere else**, e.g. a password manager.
+Without `.env` no backup can be opened. After a restore, devices notice the database changed and
+download everything again by themselves. Server move: see `../MIGRATION.md` (Step 9c).
 
-To include it in a server move, add it to `../MIGRATION.md` next to the other apps.
+**Housekeeping** (daily, automatic): signed-out sessions after 30 days, read notifications after
+90 days (any after a year), the audit log after `AUDIT_KEEP_DAYS`.
 
 ---
 
@@ -117,7 +136,9 @@ code**: username, then the 6 digits) → sets a password → fills in their info
 **A patient of another doctor**: Patients → Add patient → **Has an account** → their username.
 They accept in their app; until then you see only the username.
 
-**Forgotten password**: open the patient → **Reset password** → give them the new QR/code.
+**Forgotten password**: an admin opens Settings → Administration → **Patients**, finds the patient
+→ **Reset password** → gives the new QR/code to the patient themself. (Before a patient's first
+sign-in, their doctor can show or renew the code from the patient's page.)
 
 **Updates**: the Android and desktop apps check the latest GitHub release on start (and every 6 h) and show an **Update available** bar; **Install** downloads the APK and opens Android's installer, or downloads the Windows installer (Mac/Linux: the download page). Settings → Updates shows the installed and latest version. When a server change breaks older apps, set `MIN_APP_VERSION` in `.env` and run `docker compose up -d backend`: older apps then show **Update required** until updated. The web version is always current.
 
@@ -141,7 +162,16 @@ tests/      Browser end-to-end test (real backend + production build + headless 
 **Accounts.** Doctors and patients are accounts of this app only (cookie `qa_session`, signed with
 `APP_SECRET`). Nobody signs up: a doctor creates a patient (an admin creates a doctor) and gets an
 activation code; 6 wrong codes kill it; codes expire. Patients' data is visible to a doctor only
-through an *active* link (created with the account, or approved by the patient).
+through an *active* link (created with the account, or approved by the patient). Once a patient
+has signed in, only an admin can issue a new code (= password reset).
+
+**KVKK.** The server serves a patient's records only after consent to the current version of the
+texts (`/api/privacy`; the app shows the consent screen). Every view of a record (reported by the
+app, also offline — queued and sent later) and every change (which table and which fields, never
+the values) goes to the audit log, which patients see as "who accessed my records".
+
+**Clock.** Sync answers carry the server's time; the app corrects its edit times by the difference,
+so a phone with a wrong clock doesn't win or lose merges (or have a valid cancel refused).
 
 **Offline-first sync.** Each device keeps everything its account may see in IndexedDB and works
 on that copy; edits go to an outbox and upload when possible (start, ~0.5 s after an edit, focus,
@@ -154,7 +184,8 @@ notes, unshared plans) reach their devices as tombstones, so un-sharing also rem
 
 **Notifications.** Created by the server as a side effect of a change (cancellation → the doctor,
 high priority; new / moved / cancelled appointment, note, payment → the patient), then delivered
-in the app (live), by Web Push, and by the Android background check.
+in the app (live), by Web Push, and by the Android background check. Server errors carry a `code`
+that the app shows in its own language (never the server's English text).
 
 **Weather.** Straight from Open-Meteo on the device (the same approach as Quarc Calendar, copied,
 not shared) — current conditions on the home screen, the forecast in the calendar and for each
@@ -170,10 +201,13 @@ cd frontend && npm install && npm run dev      # proxies /api → :3910
 ### Tests
 
 ```bash
-cd backend  && npm test     # 22 API tests: activation, roles, field merge, redaction, paging, feed, CORS
-cd frontend && npm test     # 39 tests: payment maths, money, T.C. no, i18n, sync engine vs real backend
+cd backend  && npm test     # 32 API tests: activation, roles, admin-only resets, field merge, redaction,
+                            #   paging, feed, CORS, KVKK consent/export, audit, housekeeping, backups, summary
+cd frontend && npm test     # 50 tests: payment maths, money, T.C. no, i18n (incl. every server error code),
+                            #   sync engine vs real backend (consent, clock skew)
 cd frontend && npm run build && cd ../tests && npm install && npm test
-                            # 18 browser checks, doctor + patient side by side; screenshots in tests/out
+                            # 24 browser checks, doctor + patient side by side, a doctor on a 360 px phone;
+                            #   screenshots in tests/out
 ```
 
 ### Android
@@ -202,7 +236,8 @@ address (and only it) use the notification and shell plugins. Closing hides to t
 
 Bump nothing by hand: tag `vX.Y.Z` and push. `.github/workflows/release.yml` builds the Windows,
 macOS (both chips) and Linux installers and the signed APK, attaches them to one release and
-publishes it (version and Android versionCode come from the tag).
+publishes it (version and Android versionCode come from the tag). All tests (and the Docker build)
+run first: a failing build never becomes a release.
 
 ```bash
 git tag v1.0.1 && git push origin v1.0.1

@@ -8,6 +8,7 @@ import { api, isNetworkError } from '../lib/api';
 import { syncNow } from '../lib/sync';
 import { suggestUsername, USERNAME_RE } from '../lib/people';
 import { useClinics, useMe } from '../lib/hooks';
+import { errorText as anyErrorText } from '../lib/errors';
 
 /**
  * Doctor adds a patient: either a NEW account (doctor picks the username, gets
@@ -43,7 +44,7 @@ function errorText(t, e) {
   if (e.code === 'not_found') return t('patients.notFound');
   if (e.code === 'already_linked') return t('patients.alreadyLinked');
   if (e.code === 'already_requested') return t('patients.alreadyRequested');
-  return e.message;
+  return anyErrorText(t, e);
 }
 
 function NewPatient({ onClose }) {

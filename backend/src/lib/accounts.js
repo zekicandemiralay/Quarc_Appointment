@@ -45,7 +45,14 @@ function activationInfo(account) {
   };
 }
 
-const publicAccount = (a) => ({ id: a.id, username: a.username, kind: a.kind, is_admin: !!a.is_admin, lang: a.lang });
+const publicAccount = (a) => ({
+  id: a.id,
+  username: a.username,
+  kind: a.kind,
+  is_admin: !!a.is_admin,
+  lang: a.lang,
+  summary_time: a.kind === 'doctor' ? a.summary_time ?? '' : undefined,
+});
 
 /**
  * Creates a pending account and its (empty) profile row. Must run inside a

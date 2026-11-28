@@ -240,7 +240,7 @@ function EditorForm({ editor, onClose }) {
           <Button variant="secondary" className="flex-1" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button className="flex-1" onClick={save} busy={busy} disabled={!valid}>
+          <Button className="flex-[2] whitespace-nowrap sm:flex-1" onClick={save} busy={busy} disabled={!valid}>
             {existing ? t('common.save') : t('editor.create')}
           </Button>
         </>

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { db, getMeta, setMeta, clearLocalData, clearSynced, SYNC_TABLES } from './db';
-import { api, AuthError } from './api';
+import { api, ApiError, AuthError } from './api';
+import { learnClock, serverIso } from './clock';
 import { apiUrl } from './apiUrl';
 
 // Sync engine. The UI never waits on the network: every change is written to
@@ -19,7 +20,7 @@ import { apiUrl } from './apiUrl';
 const online = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 
 export const useSyncStore = create(() => ({
-  status: online() ? 'idle' : 'offline', // idle | syncing | offline | error | auth
+  status: online() ? 'idle' : 'offline', // idle | syncing | offline | error | auth | consent
   lastSync: null,
   error: null,
   live: false, // SSE connected
@@ -29,9 +30,14 @@ const hooks = {
   authLost: () => {},
   pulled: () => {},
   rejected: () => {},
+  consentRequired: () => {},
+  synced: () => {},
 };
 
-/** authLost(): session gone; pulled(): after new data arrived; rejected(results): edits the server refused. */
+/**
+ * authLost(): session gone; pulled(): after new data arrived; rejected(results): edits the server refused;
+ * consentRequired(): a patient must accept the (new) KVKK texts first; synced(): after every successful run.
+ */
 export function setSyncHooks(h) {
   Object.assign(hooks, h);
 }
@@ -53,11 +59,13 @@ async function pushOutbox() {
     const batch = await db.outbox.orderBy('n').limit(BATCH).toArray();
     if (!batch.length) return;
 
-    const { results } = await api('/api/sync/push', {
+    const sentAt = Date.now();
+    const { results, now } = await api('/api/sync/push', {
       method: 'POST',
       body: { mutations: batch.map((m) => ({ table: m.table, id: m.id, fields: m.fields, fts: m.fts })) },
       timeout: 30000,
     });
+    learnClock(now, sentAt, Date.now());
 
     const sent = new Map(batch.map((m) => [m.key, m]));
     const rejected = [];
@@ -117,7 +125,9 @@ async function pullChanges() {
   let changed = false;
   for (let guard = 0; guard < 200; guard++) {
     const since = await getMeta('cursor', 0);
+    const sentAt = Date.now();
     const data = await api(`/api/sync/pull?since=${since}`, { timeout: 30000 });
+    learnClock(data.now, sentAt, Date.now());
     const epoch = await getMeta('epoch');
     if (epoch && data.epoch !== epoch) {
       // The server's database is not the one we synced with (restored from a
@@ -165,8 +175,12 @@ export function syncNow() {
       await pushOutbox();
       await pullChanges();
       useSyncStore.setState({ status: 'idle', lastSync: new Date(), error: null });
+      hooks.synced();
     } catch (e) {
-      if (e instanceof AuthError) {
+      if (e instanceof ApiError && e.code === 'consent_required') {
+        useSyncStore.setState({ status: 'consent', error: null });
+        hooks.consentRequired();
+      } else if (e instanceof AuthError) {
         useSyncStore.setState({ status: 'auth', error: e.message });
         hooks.authLost();
       } else {
@@ -262,7 +276,7 @@ export async function adoptAccount(accountId) {
   if (owner !== accountId) {
     await setMeta('account_id', accountId);
     // Don't pop up every old notification on a device's first sync.
-    await setMeta('announced_after', new Date().toISOString());
+    await setMeta('announced_after', serverIso());
   }
 }
 

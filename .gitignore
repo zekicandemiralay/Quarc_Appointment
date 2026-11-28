@@ -13,3 +13,4 @@ mobile/android/app/src/main/assets/public/
 mobile/*.keystore
 mobile/keystore-password.txt
 backup_*/
+backups/
