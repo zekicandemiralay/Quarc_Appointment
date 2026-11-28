@@ -1,0 +1,39 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Backend (API, permissions, sync merge)
+        working-directory: backend
+        run: npm install && npm test
+
+      - name: Frontend (payments, i18n, sync engine against the real backend)
+        working-directory: frontend
+        run: npm install && npm test
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Browser end-to-end (doctor + patient in headless Chrome)
+        working-directory: tests
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: npm install && npm test
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: tests/out/

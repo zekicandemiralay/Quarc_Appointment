@@ -1,0 +1,47 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    volumes:
+      - appointment_data:/app/data
+    environment:
+      - PORT=3010
+      - DB_PATH=/app/data/appointment.db
+      # This app's OWN accounts (doctors + patients). Deliberately NOT the shared
+      # Quarc JWT_SECRET: a patient's login must never open another Quarc app.
+      - APP_SECRET=${APP_SECRET:?Set APP_SECRET in .env (see .env.example)}
+      - SECURE_COOKIE=${SECURE_COOKIE:-true}
+      - PUBLIC_URL=${PUBLIC_URL:-https://quarcnet0.tail84500c.ts.net:4010}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - SESSION_LIFETIME_DAYS=${SESSION_LIFETIME_DAYS:-365}
+      - ACTIVATION_DAYS=${ACTIVATION_DAYS:-14}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-mailto:admin@example.com}
+      - CORS_ORIGINS=${CORS_ORIGINS:-}
+    restart: unless-stopped
+    networks:
+      - app-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "4010:443"
+    volumes:
+      - /var/lib/tailscale/certs:/etc/nginx/ssl:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  appointment_data:

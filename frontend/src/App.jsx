@@ -1,0 +1,162 @@
+import { useEffect } from 'react';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import useAuthStore from './store/authStore';
+import useSettings, { applyTheme } from './store/settingsStore';
+import useUi, { toast } from './store/uiStore';
+import useSetupStore, { watchSetup } from './store/setupStore';
+import { setSyncHooks, startSyncLoop } from './lib/sync';
+import { api } from './lib/api';
+import { plugin } from './lib/native';
+import i18n, { onLanguageChange } from './i18n';
+import {
+  announceNew,
+  listenForNotificationTaps,
+  scheduleReminders,
+  setNavigator,
+  startNotifications,
+  startReminderLoop,
+} from './lib/notifications';
+import { startWeather } from './lib/weather/store';
+import AppShell from './components/AppShell';
+import AppointmentSheet from './components/AppointmentSheet';
+import AppointmentEditor from './components/AppointmentEditor';
+import { ConfirmDialog, Toasts } from './components/Dialogs';
+import { Spinner } from './components/ui';
+import Welcome from './pages/Welcome';
+import Activate from './pages/Activate';
+import Setup from './pages/Setup';
+import PatientHome from './pages/patient/PatientHome';
+import Records from './pages/patient/Records';
+import DoctorHome from './pages/doctor/DoctorHome';
+import Patients from './pages/doctor/Patients';
+import PatientDetail from './pages/doctor/PatientDetail';
+import Clinics from './pages/doctor/Clinics';
+import Admin from './pages/doctor/Admin';
+import CalendarPage from './pages/shared/CalendarPage';
+import Notifications from './pages/shared/Notifications';
+import Settings from './pages/shared/Settings';
+
+function Splash() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-4">
+      <img src="/logo.png" alt="" className="h-16 w-16 animate-pulse rounded-2xl" />
+      <Spinner className="text-accent" />
+    </div>
+  );
+}
+
+/**
+ * Signed-in screens. A patient who hasn't filled in their information yet
+ * (or a doctor without a name) is sent to /setup first.
+ */
+function Protected({ children, kind, admin, bare }) {
+  const user = useAuthStore((s) => s.user);
+  const loading = useAuthStore((s) => s.loading);
+  const location = useLocation();
+  const needsSetup = useSetupStore((s) => s.needs);
+  if (!user) return loading ? <Splash /> : <Navigate to="/welcome" replace />;
+  if (kind && user.kind !== kind) return <Navigate to="/" replace />;
+  if (admin && !user.is_admin) return <Navigate to="/settings" replace />;
+  if (needsSetup && location.pathname !== '/setup') return <Navigate to="/setup" replace />;
+  return bare ? children : <AppShell>{children}</AppShell>;
+}
+
+function Home() {
+  const user = useAuthStore((s) => s.user);
+  return user?.kind === 'doctor' ? <DoctorHome /> : <PatientHome />;
+}
+
+export default function App() {
+  const navigate = useNavigate();
+  const checkSession = useAuthStore((s) => s.checkSession);
+  const user = useAuthStore((s) => s.user);
+  const theme = useSettings((s) => s.theme);
+
+  useEffect(() => {
+    checkSession();
+  }, [checkSession]);
+
+  useEffect(() => {
+    setNavigator((url) => navigate(url));
+  }, [navigate]);
+
+  // Theme (following the OS when set to "system").
+  useEffect(() => {
+    applyTheme(theme);
+    if (theme !== 'system') return undefined;
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const on = () => applyTheme('system');
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [theme]);
+
+  // Android: the hardware back button closes a sheet first, then goes back.
+  useEffect(() => {
+    const App = plugin('App');
+    if (!App) return undefined;
+    const sub = App.addListener('backButton', ({ canGoBack }) => {
+      const ui = useUi.getState();
+      if (ui.confirm) return ui.answer(false);
+      if (ui.editor) return ui.closeEditor();
+      if (ui.appointmentId) return ui.closeAppointment();
+      if (canGoBack) window.history.back();
+      else App.exitApp();
+    });
+    listenForNotificationTaps();
+    return () => {
+      sub?.then?.((s) => s.remove());
+    };
+  }, []);
+
+  // Everything that runs while signed in.
+  useEffect(() => {
+    if (!user) return undefined;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const sendPrefs = (lang) => api('/api/auth/prefs', { method: 'POST', body: { lang, tz } }).catch(() => {});
+    sendPrefs(i18n.language?.startsWith('tr') ? 'tr' : 'en');
+    onLanguageChange(sendPrefs);
+    setSyncHooks({
+      authLost: () => useAuthStore.getState().checkSession(),
+      pulled: () => {
+        announceNew().catch(() => {});
+        scheduleReminders().catch(() => {});
+      },
+      rejected: () => toast(i18n.t('sync.rejected'), { kind: 'error', duration: 8000 }),
+    });
+    const stopSetup = watchSetup(user);
+    const stopSync = startSyncLoop();
+    const stopWeather = startWeather();
+    const stopReminders = startReminderLoop();
+    startNotifications().catch(() => {});
+    return () => {
+      stopSetup();
+      stopSync();
+      stopWeather();
+      stopReminders();
+    };
+  }, [user]);
+
+  return (
+    <>
+      <Routes>
+        <Route path="/welcome" element={<Welcome />} />
+        <Route path="/activate" element={<Activate />} />
+        <Route path="/setup" element={<Protected bare><Setup /></Protected>} />
+        <Route path="/" element={<Protected><Home /></Protected>} />
+        <Route path="/calendar" element={<Protected><CalendarPage /></Protected>} />
+        <Route path="/notifications" element={<Protected><Notifications /></Protected>} />
+        <Route path="/settings" element={<Protected><Settings /></Protected>} />
+        <Route path="/records" element={<Protected kind="patient"><Records /></Protected>} />
+        <Route path="/patients" element={<Protected kind="doctor"><Patients /></Protected>} />
+        <Route path="/patients/:id" element={<Protected kind="doctor"><PatientDetail /></Protected>} />
+        <Route path="/settings/clinics" element={<Protected kind="doctor"><Clinics /></Protected>} />
+        <Route path="/settings/admin" element={<Protected kind="doctor" admin><Admin /></Protected>} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      {user && <AppointmentSheet />}
+      {user?.kind === 'doctor' && <AppointmentEditor />}
+      <ConfirmDialog />
+      <Toasts />
+    </>
+  );
+}

@@ -1,0 +1,107 @@
+const express = require('express');
+const cors = require('cors');
+const cookieParser = require('cookie-parser');
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const { initDb, getDb, nextSeq, nowIso } = require('./db');
+const { requireAuth, requireDoctor, requirePatient, requireAdmin } = require('./middleware/auth');
+
+const app = express();
+const PORT = process.env.PORT || 3010;
+
+app.set('trust proxy', true);
+
+// Cross-origin calls with the session cookie are allowed only from the app
+// itself and the Android app (its pages are served from https://localhost) —
+// not from any website, which could otherwise act as a signed-in doctor.
+// Same-origin requests through nginx don't need CORS at all.
+function allowedOrigins() {
+  const list = new Set(['https://localhost', 'capacitor://localhost']);
+  try {
+    list.add(new URL(process.env.PUBLIC_URL || 'https://quarcnet0.tail84500c.ts.net:4010').origin);
+  } catch {
+    /* ignore a malformed PUBLIC_URL */
+  }
+  for (const o of String(process.env.CORS_ORIGINS || '').split(',')) if (o.trim()) list.add(o.trim());
+  return list;
+}
+const ORIGINS = allowedOrigins();
+const DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+app.use(
+  cors({
+    credentials: true,
+    origin: (origin, cb) => cb(null, !origin || ORIGINS.has(origin) || (process.env.SECURE_COOKIE !== 'true' && DEV_ORIGIN.test(origin))),
+  })
+);
+app.use(express.json({ limit: '8mb' }));
+app.use(cookieParser());
+
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'quarc-appointment-backend' }));
+
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/sync', requireAuth, require('./routes/sync'));
+app.use('/api/doctor', requireDoctor, require('./routes/doctor'));
+app.use('/api/patient', requirePatient, require('./routes/patient'));
+app.use('/api/admin', requireAdmin, require('./routes/admin'));
+app.use('/api/notify', require('./routes/notify'));
+
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+
+app.use((err, _req, res, _next) => {
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Request too large' });
+  console.error(err);
+  res.status(500).json({ error: 'Internal error' });
+});
+
+/**
+ * The first admin doctor, created when no admin exists. With no
+ * ADMIN_PASSWORD set, a random one is printed once to the logs.
+ */
+function ensureAdmin() {
+  const db = getDb();
+  if (db.prepare("SELECT 1 FROM accounts WHERE kind = 'doctor' AND is_admin = 1").get()) return;
+  const username = String(process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase();
+  const clash = db.prepare('SELECT * FROM accounts WHERE username = ?').get(username);
+  if (clash) {
+    if (clash.kind === 'doctor') db.prepare('UPDATE accounts SET is_admin = 1 WHERE id = ?').run(clash.id);
+    else console.error(`ADMIN_USERNAME "${username}" belongs to a patient account; pick another name.`);
+    return;
+  }
+  let password = process.env.ADMIN_PASSWORD;
+  if (!password) {
+    password = crypto.randomBytes(9).toString('base64url');
+    console.log('\n╔══════════════════════════════════════════════╗');
+    console.log('║   Quarc Appointment — first admin doctor      ║');
+    console.log(`║   Username : ${username.padEnd(32)}║`);
+    console.log(`║   Password : ${password.padEnd(32)}║`);
+    console.log('║   Save this — it will not be shown again      ║');
+    console.log('╚══════════════════════════════════════════════╝\n');
+  }
+  const id = crypto.randomUUID();
+  const t = nowIso();
+  db.transaction(() => {
+    db.prepare(
+      `INSERT INTO accounts (id, username, kind, is_admin, status, password_hash, created_at, activated_at)
+       VALUES (?, ?, 'doctor', 1, 'active', ?, ?, ?)`
+    ).run(id, username, bcrypt.hashSync(password, 11), t, t);
+    db.prepare("INSERT INTO doctor_profiles (id, seq, fts, is_deleted, created_at, title) VALUES (?, ?, '{}', 0, ?, 'Dr.')").run(id, nextSeq(), t);
+  })();
+}
+
+function pruneSessions() {
+  const db = getDb();
+  const cutoff = Math.floor(Date.now() / 1000) - 30 * 86400;
+  db.prepare('DELETE FROM sessions WHERE revoked_at IS NOT NULL AND revoked_at < ?').run(cutoff);
+}
+
+initDb();
+ensureAdmin();
+pruneSessions();
+setInterval(pruneSessions, 24 * 3600 * 1000).unref();
+
+if (require.main === module) {
+  if (!process.env.APP_SECRET) console.warn('APP_SECRET is not set — using an insecure development secret.');
+  app.listen(PORT, () => console.log(`Quarc Appointment backend listening on :${PORT}`));
+}
+
+module.exports = app;

@@ -1,0 +1,213 @@
+// The offline-first engine end to end: the real sync code + local database
+// (fake-indexeddb) against the real backend (temporary SQLite). "This device"
+// is whoever's cookie the patched fetch carries; other people act through
+// plain HTTP calls.
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import 'fake-indexeddb/auto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-front-'));
+let server;
+let base;
+let online = true;
+let serverDown = false;
+let deviceCookie = '';
+const realFetch = globalThis.fetch;
+
+async function http(method, url, body, cookie) {
+  const res = await realFetch(base + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const setCookie = res.headers.getSetCookie().find((c) => c.startsWith('qa_session='));
+  return { status: res.status, data: await res.json().catch(() => null), cookie: setCookie ? setCookie.split(';')[0] : null };
+}
+const login = async (username, password, kind) => (await http('POST', '/api/auth/login', { username, password, kind })).cookie;
+const activate = async (username, code, password) => (await http('POST', '/api/auth/activation/complete', { username, code, password })).cookie;
+const mut = (table, id, fields, ts = new Date().toISOString()) => ({ table, id, fields, fts: Object.fromEntries(Object.keys(fields).map((k) => [k, ts])) });
+
+const S = {};
+
+beforeAll(async () => {
+  process.env.DB_PATH = path.join(tmp, 'test.db');
+  process.env.APP_SECRET = 'test-secret';
+  process.env.ADMIN_USERNAME = 'admin';
+  process.env.ADMIN_PASSWORD = 'admin-pass-1';
+  process.env.SECURE_COOKIE = 'false';
+  const app = require('../../../../backend/src/index');
+  server = app.listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  Object.defineProperty(globalThis.navigator, 'onLine', { get: () => online, configurable: true });
+  globalThis.fetch = (url, opts = {}) => {
+    if (serverDown || !online) return Promise.reject(new TypeError('fetch failed'));
+    return realFetch(base + url, { ...opts, headers: { ...(opts.headers || {}), Cookie: deviceCookie } });
+  };
+
+  // A doctor (this device) with one patient.
+  S.doctor = await login('admin', 'admin-pass-1', 'doctor');
+  const p = await http('POST', '/api/doctor/patients', { username: 'ali.veli', first_name: 'Ali' }, S.doctor);
+  S.patientId = p.data.patient_id;
+  S.patient = await activate('ali.veli', p.data.activation.code, 'patient-pass-1');
+  const me = await http('GET', '/api/auth/me', undefined, S.doctor);
+  S.doctorId = me.data.id;
+  deviceCookie = S.doctor;
+});
+
+afterAll(() => {
+  globalThis.fetch = realFetch;
+  server.close();
+  require('../../../../backend/src/db').closeDb();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+describe('offline-first sync', async () => {
+  const { db, getMeta, setMeta, clearLocalData } = await import('../db');
+  const data = await import('../data');
+  const { syncNow, useSyncStore, setSyncHooks, adoptAccount } = await import('../sync');
+  const serverRows = async (table, cookie = S.doctor) => (await http('GET', '/api/sync/pull?since=0', undefined, cookie)).data.rows[table];
+
+  it('first sync downloads what the account may see', async () => {
+    await adoptAccount(S.doctorId);
+    await syncNow();
+    expect(useSyncStore.getState().status).toBe('idle');
+    expect((await db.patient_profiles.get(S.patientId)).first_name).toBe('Ali');
+    expect((await db.links.toArray()).map((l) => l.patient_username)).toEqual(['ali.veli']);
+  });
+
+  it('queues edits while offline (one entry per row) and uploads them later', async () => {
+    online = false;
+    S.clinic = await data.saveClinic(S.doctorId, { name: 'Moda', color: '#0d9488', sort_order: 0 });
+    S.appt = await data.createAppointment(S.doctorId, {
+      patient_id: S.patientId,
+      clinic_id: S.clinic,
+      start: '2030-01-10T09:00:00.000Z',
+      end: '2030-01-10T09:30:00.000Z',
+      title: 'Check-up',
+    });
+    await data.updateRow('appointments', S.appt, { title: 'Check-up (moved)' });
+    expect(await db.outbox.count()).toBe(2); // clinic + appointment, edits merged
+    await syncNow();
+    expect(useSyncStore.getState().status).toBe('offline');
+    expect(await serverRows('appointments')).toHaveLength(0);
+
+    online = true;
+    await syncNow();
+    expect(await db.outbox.count()).toBe(0);
+    const remote = await serverRows('appointments');
+    expect(remote.map((a) => [a.title, a.clinic_id])).toEqual([['Check-up (moved)', S.clinic]]);
+  });
+
+  it('keeps changes when the server is down, then retries', async () => {
+    await data.updateRow('appointments', S.appt, { description: 'Bring your X-rays' });
+    serverDown = true;
+    await syncNow();
+    expect(useSyncStore.getState().status).toBe('error');
+    expect(await db.outbox.count()).toBe(1);
+    serverDown = false;
+    await syncNow();
+    expect(await db.outbox.count()).toBe(0);
+    expect((await serverRows('appointments'))[0].description).toBe('Bring your X-rays');
+  });
+
+  it('a patient cancelling while this device edits offline: both changes survive', async () => {
+    online = false;
+    await data.updateRow('appointments', S.appt, { title: 'Control' });
+    // Meanwhile, on the patient's phone (a different field):
+    const later = new Date(Date.now() + 1000).toISOString();
+    const r = await http('POST', '/api/sync/push', { mutations: [mut('appointments', S.appt, { status: 'cancelled', cancel_reason: 'Sick' }, later)] }, S.patient);
+    expect(r.data.results[0].status).toBe('ok');
+    online = true;
+    await syncNow();
+    const local = await db.appointments.get(S.appt);
+    expect([local.title, local.status, local.cancelled_by]).toEqual(['Control', 'cancelled', 'patient']);
+    const remote = (await serverRows('appointments'))[0];
+    expect([remote.title, remote.status]).toEqual(['Control', 'cancelled']);
+    // ... and the doctor's device received the important notification.
+    const n = (await db.notifications.toArray()).find((x) => x.kind === 'appt_cancelled');
+    expect(n.priority).toBe('high');
+  });
+
+  it('a download keeps a newer local edit that is still queued', async () => {
+    online = false;
+    await data.updateRow('appointments', S.appt, { description: 'Local, not yet sent' });
+    online = true;
+    // Pull only (the server has an older description): the local one must stay.
+    const { _internal } = await import('../sync');
+    await setMeta('cursor', 0);
+    await _internal.pullChanges();
+    expect((await db.appointments.get(S.appt)).description).toBe('Local, not yet sent');
+    expect(await db.outbox.count()).toBe(1);
+    await syncNow();
+    expect((await serverRows('appointments'))[0].description).toBe('Local, not yet sent');
+  });
+
+  it('an edit that lost to a newer one on the server is replaced by the server version', async () => {
+    online = false;
+    await data.updateRow('appointments', S.appt, { title: 'Old idea' });
+    online = true;
+    // Same field, edited later on another of the doctor's devices.
+    await http('POST', '/api/sync/push', { mutations: [mut('appointments', S.appt, { title: 'Newer idea' }, new Date(Date.now() + 1000).toISOString())] }, S.doctor);
+    await syncNow();
+    expect((await db.appointments.get(S.appt)).title).toBe('Newer idea');
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it('a payment plan and its schedule go up together, parents first', async () => {
+    S.plan = await data.createPaymentPlan(S.doctorId, S.patientId, {
+      title: 'Implant',
+      currency: 'TRY',
+      total: 1000000,
+      down_payment: 200000,
+      down_payment_date: '2030-01-01',
+      installments: 4,
+      first_due_date: '2030-02-01',
+    });
+    await syncNow();
+    const pays = await serverRows('payments');
+    expect(pays.map((p) => p.amount).sort()).toEqual([200000, 200000, 200000, 200000, 200000]);
+  });
+
+  it('a change the server refuses is undone locally', async () => {
+    // Switch this device to the patient.
+    await clearLocalData();
+    deviceCookie = S.patient;
+    await adoptAccount(S.patientId);
+    await syncNow();
+    const pay = (await db.payments.toArray())[0];
+    let rejected = null;
+    setSyncHooks({ rejected: (r) => (rejected = r) });
+    await data.markPaid(pay.id, { paid_at: '2030-01-01', method: 'cash' }); // patients can't
+    expect((await db.payments.get(pay.id)).status).toBe('paid'); // optimistic
+    await syncNow();
+    expect(rejected?.[0]?.status).toBe('forbidden');
+    expect((await db.payments.get(pay.id)).status).toBe('due');
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it('a note the doctor stops sharing disappears from the patient’s device', async () => {
+    const id = crypto.randomUUID();
+    await http('POST', '/api/sync/push', { mutations: [mut('patient_notes', id, { patient_id: S.patientId, title: 'X-ray', body: 'All good', shared: 1 })] }, S.doctor);
+    await syncNow();
+    expect((await db.patient_notes.get(id)).body).toBe('All good');
+    await http('POST', '/api/sync/push', { mutations: [mut('patient_notes', id, { shared: 0 })] }, S.doctor);
+    await syncNow();
+    const gone = await db.patient_notes.get(id);
+    expect(gone.is_deleted).toBe(1);
+    expect(gone.body).toBeUndefined();
+  });
+
+  it('starts over when the server database was replaced (epoch changed)', async () => {
+    await setMeta('epoch', 'some-older-server');
+    await db.appointments.put({ id: 'ghost-appointment-1', start: '2030-01-01T00:00:00.000Z', is_deleted: 0, fts: {} });
+    await syncNow();
+    expect(await db.appointments.get('ghost-appointment-1')).toBeUndefined();
+    expect(await db.appointments.get(S.appt)).toBeTruthy();
+    expect(await getMeta('epoch')).not.toBe('some-older-server');
+  });
+});
