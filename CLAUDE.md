@@ -14,6 +14,7 @@ port **4010** (backend 3010, dev 3910, e2e 39920/44183). See README.md for featu
 - **Notifications without Google**: SSE live, Web Push (VAPID), Android WorkManager poll of `/api/notify/feed`
   with a device token (~15 min). Firebase only if/when going to Google Play.
 - **Adding an existing patient requires the patient's approval** (link `pending` → `active`).
+- **Turkish is the default language**; English only when chosen (`settings.language === 'en'`, anything else → tr). Server-rendered push texts default to tr too (`accounts.lang`).
 - Stand-alone: weather is copied from Quarc Calendar (`lib/weather/provider.js`, `codes.js`, `WeatherIcon.jsx`),
   not shared. Adding the app to Quarc Store / MIGRATION.md is the owner's step — leave `Quarc_Store` alone.
 

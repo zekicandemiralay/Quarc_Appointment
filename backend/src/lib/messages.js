@@ -73,7 +73,7 @@ function formatMoney(minor, currency, lang) {
 }
 
 /** { title, body, url, important } for one notification row, in the recipient's language. */
-function render(notification, { lang = 'en', tz } = {}) {
+function render(notification, { lang = 'tr', tz } = {}) {
   const L = T[lang] || T.en;
   const p = typeof notification.params === 'string' ? safeParse(notification.params) : notification.params || {};
   let key = notification.kind;

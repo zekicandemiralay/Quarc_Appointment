@@ -109,12 +109,11 @@ export default function Settings() {
               <span className="text-[15px]">{t('settings.language')}</span>
               <Segmented
                 size="sm"
-                value={s.language}
+                value={s.language === 'en' ? 'en' : 'tr'}
                 onChange={(v) => setLanguage(v)}
                 options={[
-                  { value: 'auto', label: t('settings.auto') },
-                  { value: 'en', label: 'English' },
                   { value: 'tr', label: 'Türkçe' },
+                  { value: 'en', label: 'English' },
                 ]}
               />
             </Item>

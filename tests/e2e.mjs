@@ -204,11 +204,21 @@ async function main() {
 
   const S = {};
 
-  await check('sign-in screen offers Patient / Doctor', async () => {
+  await check('the app opens in Turkish; the language button switches to English', async () => {
     await pat.goto(`${WEB}/welcome`, { waitUntil: 'load' });
-    await waitText(pat, 'Scan QR code');
+    await waitText(pat, 'QR kodu tara');
+    await waitText(pat, 'Giriş yap');
+    await shot(pat, '00-patient-welcome-tr');
+    // The rest of this test reads English text.
+    for (const page of [pat, doc]) {
+      if (page === doc) await doc.goto(`${WEB}/welcome`, { waitUntil: 'load' });
+      await click(page, X('//button[normalize-space()="TR"]'));
+      await waitText(page, 'Scan QR code');
+    }
+  });
+
+  await check('sign-in screen offers Patient / Doctor', async () => {
     await shot(pat, '01-patient-welcome');
-    await doc.goto(`${WEB}/welcome`, { waitUntil: 'load' });
     await click(doc, tab('Doctor'));
   });
 

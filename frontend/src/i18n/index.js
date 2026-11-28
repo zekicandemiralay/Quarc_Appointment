@@ -4,17 +4,16 @@ import en from './en.json';
 import tr from './tr.json';
 import useSettings from '../store/settingsStore';
 
+// Turkish by default; English only when chosen (Settings, or the button on the
+// sign-in screens). Anything else — including the old "auto" — is Turkish.
 function resolve() {
-  const choice = useSettings.getState().language;
-  if (choice === 'en' || choice === 'tr') return choice;
-  const nav = typeof navigator !== 'undefined' ? navigator.languages?.[0] || navigator.language || 'en' : 'en';
-  return nav.toLowerCase().startsWith('tr') ? 'tr' : 'en';
+  return useSettings.getState().language === 'en' ? 'en' : 'tr';
 }
 
 i18n.use(initReactI18next).init({
   resources: { en: { translation: en }, tr: { translation: tr } },
   lng: resolve(),
-  fallbackLng: 'en',
+  fallbackLng: 'tr',
   interpolation: { escapeValue: false },
   returnNull: false,
 });
@@ -27,7 +26,7 @@ export const onLanguageChange = (fn) => {
   onChange = fn;
 };
 
-/** 'auto' | 'en' | 'tr' */
+/** 'tr' | 'en' */
 export function setLanguage(choice) {
   useSettings.getState().update({ language: choice });
   const lang = resolve();

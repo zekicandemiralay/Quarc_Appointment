@@ -5,7 +5,7 @@ const KEY = 'quarc_appointment_settings';
 
 const DEFAULTS = {
   theme: 'system', // 'light' | 'dark' | 'system'
-  language: 'auto', // 'auto' | 'en' | 'tr'
+  language: 'tr', // 'tr' (default) | 'en'
   weekStartsOn: 1,
   calendarView: 'week', // 'month' | 'week' | 'day' | 'list'
   defaultDuration: 30, // minutes, new appointments (doctor)

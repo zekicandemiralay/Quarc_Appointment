@@ -42,7 +42,7 @@ const BASE_SCHEMA = `
     activation_expires_at INTEGER,
     activation_attempts INTEGER NOT NULL DEFAULT 0,
     created_by TEXT,
-    lang TEXT NOT NULL DEFAULT 'en',
+    lang TEXT NOT NULL DEFAULT 'tr',
     tz TEXT NOT NULL DEFAULT 'Europe/Istanbul',
     tokens_valid_after INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,

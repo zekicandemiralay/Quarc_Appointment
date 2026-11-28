@@ -37,7 +37,7 @@ are not Quarc users) and its own weather. It needs no other Quarc app.
 - Records: treatment, payments and shared notes — read only.
 - Reminders before appointments (1 day / 3 h / 2 h / 1 h / 30 min).
 
-English and Türkçe; light / dark / system theme.
+Türkçe by default, English selectable (Settings → Language, or the button on the sign-in screen); light / dark / system theme.
 
 ---
 

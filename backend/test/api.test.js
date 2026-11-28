@@ -360,10 +360,17 @@ test('the Android feed returns rendered, unread notifications with a device toke
   const c = new Client();
   const feed = await c.req('GET', '/api/notify/feed', undefined, { Authorization: `Bearer ${t.data.token}` });
   assert.equal(feed.status, 200);
-  const item = feed.data.items.find((i) => i.title === 'Appointment cancelled');
+  // Turkish unless the account's device chose English.
+  const item = feed.data.items.find((i) => i.title === 'Randevu iptal edildi');
   assert.ok(item, JSON.stringify(feed.data.items));
-  assert.match(item.body, /Ali Veli cancelled/);
+  assert.match(item.body, /Ali Veli, .* randevusunu iptal etti/);
   assert.equal(item.important, true);
+
+  await S.doc.post('/api/auth/prefs', { lang: 'en' });
+  const en = await c.req('GET', '/api/notify/feed', undefined, { Authorization: `Bearer ${t.data.token}` });
+  const enItem = en.data.items.find((i) => i.title === 'Appointment cancelled');
+  assert.ok(enItem, JSON.stringify(en.data.items));
+  assert.match(enItem.body, /Ali Veli cancelled/);
 
   const noAuth = await c.req('GET', '/api/notify/feed');
   assert.equal(noAuth.status, 401);
