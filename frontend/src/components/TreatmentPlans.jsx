@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
-import { Badge, Button, Card, EmptyState, Input, Modal, Select, Textarea, Toggle } from './ui';
+import { Badge, Button, Card, EmptyState, Input, Modal, Select, Textarea, Toggle, DateInput } from './ui';
 import Icon from './Icons';
 import { useTreatmentPlans } from '../lib/hooks';
 import { useFmt } from '../lib/format';
@@ -191,8 +191,8 @@ function PlanEditor({ plan, patientId, doctorId, onClose }) {
         <Input label={t('treatment.planTitle')} value={v.title} onChange={set('title')} placeholder={t('treatment.planTitlePh')} autoFocus={!plan} />
         <Textarea label={t('treatment.description')} optional rows={3} value={v.description} onChange={set('description')} />
         <div className="grid grid-cols-2 gap-3">
-          <Input label={t('treatment.start')} type="date" value={v.start_date} onChange={set('start_date')} />
-          <Input label={t('treatment.end')} optional type="date" value={v.end_date} onChange={set('end_date')} />
+          <DateInput label={t('treatment.start')} value={v.start_date} onChange={set('start_date')} />
+          <DateInput label={t('treatment.end')} optional value={v.end_date} onChange={set('end_date')} />
         </div>
         <Select label={t('treatment.planStatus')} value={v.status} onChange={set('status')}>
           {['planned', 'in_progress', 'completed', 'cancelled'].map((s) => (

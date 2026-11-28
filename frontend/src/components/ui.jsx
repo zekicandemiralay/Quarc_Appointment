@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from './Icons';
 import { initials } from '../lib/people';
+import { isValidIsoDate, isoToText, textToIso, textToTime, typingDate, typingTime } from '../lib/dateText';
 
 // The app's small set of building blocks, so screens stay consistent.
 
@@ -79,6 +80,141 @@ export function Input({ label, hint, error, optional, className = '', inputClass
   return (
     <Field label={label} hint={hint} error={error} optional={optional} className={className} htmlFor={id}>
       <input id={id} className={cx(inputClass, error && 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20', inputClassName)} {...rest} />
+    </Field>
+  );
+}
+
+/**
+ * A date, always shown and typed as dd.mm.yyyy (the browser's own date field
+ * follows the device's region: mm/dd/yyyy on US-set devices). The calendar
+ * button opens the device's date picker. `value` / onChange use YYYY-MM-DD and
+ * onChange gets an event-like { target: { value } }, like a plain input.
+ */
+export function DateInput({ label, hint, error, optional, className = '', value, onChange, min, max, disabled }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const picker = useRef(null);
+  const [text, setText] = useState(() => isoToText(value));
+  const [bad, setBad] = useState(false);
+  useEffect(() => {
+    setText(isoToText(value));
+    setBad(false);
+  }, [value]);
+  const emit = (iso) => onChange?.({ target: { value: iso } });
+  const inRange = (iso) => (!min || iso >= min) && (!max || iso <= max);
+
+  function type(e) {
+    const next = typingDate(e.target.value, text);
+    setText(next);
+    setBad(false);
+    if (!next) return emit('');
+    const iso = next.length >= 10 ? textToIso(next) : null;
+    if (iso && inRange(iso)) emit(iso);
+  }
+  function blur() {
+    if (!text) return;
+    const iso = textToIso(text);
+    if (iso && inRange(iso)) {
+      if (iso !== value) emit(iso);
+      setText(isoToText(iso));
+    } else setBad(true);
+  }
+  function openPicker() {
+    const el = picker.current;
+    if (!el) return;
+    try {
+      el.showPicker();
+    } catch {
+      el.focus();
+      el.click();
+    }
+  }
+
+  return (
+    <Field label={label} hint={hint} error={error || (bad ? t('common.badDate') : '')} optional={optional} className={className} htmlFor={id}>
+      <div className="relative">
+        <input
+          id={id}
+          className={cx(inputClass, 'pr-12 tabular-nums', (error || bad) && 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20')}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder={t('common.datePh')}
+          value={text}
+          onChange={type}
+          onBlur={blur}
+          disabled={disabled}
+          maxLength={10}
+        />
+        <button
+          type="button"
+          onClick={openPicker}
+          disabled={disabled}
+          className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 disabled:opacity-40 dark:hover:bg-neutral-800"
+          aria-label={t('common.pickDate')}
+          title={t('common.pickDate')}
+        >
+          <Icon name="calendar" size={18} />
+        </button>
+        <input
+          ref={picker}
+          type="date"
+          tabIndex={-1}
+          aria-hidden
+          value={isValidIsoDate(value) ? value : ''}
+          min={min}
+          max={max}
+          onChange={(e) => e.target.value && emit(e.target.value)}
+          className="pointer-events-none absolute bottom-0 right-0 h-px w-px opacity-0"
+        />
+      </div>
+    </Field>
+  );
+}
+
+/** A time of day, always 24-hour HH:MM (the browser's field shows 10:00 AM on US-set devices). */
+export function TimeInput({ label, hint, error, optional, className = '', value, onChange, disabled }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [text, setText] = useState(value || '');
+  const [bad, setBad] = useState(false);
+  useEffect(() => {
+    setText(value || '');
+    setBad(false);
+  }, [value]);
+  const emit = (v) => onChange?.({ target: { value: v } });
+
+  function type(e) {
+    const next = typingTime(e.target.value, text);
+    setText(next);
+    setBad(false);
+    const time = next.length >= 4 ? textToTime(next) : null;
+    if (time && next.length === 5) emit(time);
+  }
+  function blur() {
+    const time = textToTime(text);
+    if (time) {
+      if (time !== value) emit(time);
+      setText(time);
+    } else if (text) setBad(true);
+  }
+
+  return (
+    <Field label={label} hint={hint} error={error || (bad ? t('common.badTime') : '')} optional={optional} className={className} htmlFor={id}>
+      <div className="relative">
+        <input
+          id={id}
+          className={cx(inputClass, 'pr-11 tabular-nums', (error || bad) && 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20')}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder={t('common.timePh')}
+          value={text}
+          onChange={type}
+          onBlur={blur}
+          disabled={disabled}
+          maxLength={5}
+        />
+        <Icon name="clock" size={18} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+      </div>
     </Field>
   );
 }

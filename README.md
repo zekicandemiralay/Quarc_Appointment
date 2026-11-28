@@ -13,7 +13,8 @@ are not Quarc users) and its own weather. It needs no other Quarc app.
   new one any time (that is also how a forgotten password is reset).
 - Add a patient who already has an account (from another doctor) by username — the patient
   **approves** the request in their app.
-- Calendar (month / week / day / list) with the weather forecast; tap a free slot to book.
+- Calendar (month / week / day / list) with the weather forecast; tap a free slot to book. The
+  booking form shows that day's schedule beside it (tap a free time to pick it, ‹ › for other days).
   Overlap warning, clinic colours, completed / no-show.
 - Per patient: profile and health information, appointments, **clinical notes** (private unless
   shared), **treatment plans** with steps, **payment plans**: total, initial payment, number of

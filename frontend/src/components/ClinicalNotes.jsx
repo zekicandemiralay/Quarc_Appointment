@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
-import { Badge, Button, Card, EmptyState, Input, Modal, Textarea, Toggle } from './ui';
+import { Badge, Button, Card, EmptyState, Input, Modal, Textarea, Toggle, DateInput } from './ui';
 import Icon from './Icons';
 import { usePatientNotes } from '../lib/hooks';
 import { useFmt } from '../lib/format';
@@ -112,7 +112,7 @@ function NoteEditor({ note, patientId, doctorId, onClose }) {
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-[1fr_auto] gap-3">
           <Input label={t('notes.title')} optional value={v.title} onChange={set('title')} placeholder={t('notes.titlePh')} />
-          <Input label={t('notes.date')} type="date" value={v.note_date} onChange={set('note_date')} />
+          <DateInput label={t('notes.date')} value={v.note_date} onChange={set('note_date')} />
         </div>
         <Textarea label={t('notes.body')} rows={9} value={v.body} onChange={set('body')} autoFocus={!note} />
         <Toggle checked={v.shared} onChange={set('shared')} label={t('notes.shareToggle')} description={t('notes.shareHint')} />

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { format } from 'date-fns';
 import Icon from './Icons';
-import { Avatar, Button, Input, Select, Textarea } from './ui';
+import { Avatar, Button, Input, Select, Textarea, DateInput } from './ui';
 import { photoFromFile } from '../lib/image';
 import { isEmail, isValidTckn } from '../lib/people';
 import { toast } from '../store/uiStore';
@@ -125,7 +125,7 @@ export default function ProfileForm({ profile, onSave, saveLabel, busy, requireB
       <Group title={t('profile.personal')} icon="user">
         <Input label={t('profile.firstName')} value={v.first_name} onChange={set('first_name')} autoComplete="given-name" error={err('first_name')} />
         <Input label={t('profile.lastName')} value={v.last_name} onChange={set('last_name')} autoComplete="family-name" error={err('last_name')} />
-        <Input label={t('profile.birthDate')} type="date" max={today} value={v.birth_date} onChange={set('birth_date')} autoComplete="bday" error={err('birth_date')} />
+        <DateInput label={t('profile.birthDate')} max={today} value={v.birth_date} onChange={set('birth_date')} error={err('birth_date')} />
         <Select label={t('profile.gender')} optional value={v.gender} onChange={set('gender')}>
           <option value="">{t('profile.genders.none')}</option>
           <option value="female">{t('profile.genders.female')}</option>

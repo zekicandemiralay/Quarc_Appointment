@@ -22,7 +22,12 @@
     "saved": "Kaydedildi",
     "search": "Ara",
     "seeAll": "Tümü",
-    "share": "Paylaş"
+    "share": "Paylaş",
+    "datePh": "gg.aa.yyyy",
+    "timePh": "ss:dd",
+    "badDate": "Tarihi gg.aa.yyyy olarak girin",
+    "badTime": "Saati ss:dd olarak girin (24 saat)",
+    "pickDate": "Tarih seç"
   },
   "time": {
     "today": "Bugün",
@@ -277,7 +282,13 @@
     "descriptionHint": "Hasta görür. Özel notlar için randevunun altındaki notları kullanın.",
     "create": "Randevu oluştur",
     "created": "Randevu oluşturuldu — hasta bilgilendirildi.",
-    "saved": "Randevu kaydedildi"
+    "saved": "Randevu kaydedildi",
+    "dayCount_one": "{{count}} randevu",
+    "dayCount_other": "{{count}} randevu",
+    "dayFree": "Henüz randevu yok",
+    "newBlock": "Yeni randevu",
+    "thisBlock": "Bu randevu",
+    "tapToPick": "Seçmek için boş bir saate dokunun"
   },
   "calendar": {
     "month": "Ay",

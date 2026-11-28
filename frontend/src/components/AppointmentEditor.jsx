@@ -1,14 +1,143 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { addDays, addMinutes, format, startOfDay } from 'date-fns';
-import { Avatar, Button, ClinicDot, Input, Modal, PickerField, PopupList, Textarea } from './ui';
+import { addDays, addMinutes, format, isToday, parseISO, startOfDay } from 'date-fns';
+import { Avatar, Button, ClinicDot, DateInput, IconButton, Input, Modal, PickerField, PopupList, Textarea, TimeInput } from './ui';
 import Icon from './Icons';
+import { DayWeather } from './Weather';
 import useUi, { toast } from '../store/uiStore';
 import useSettings from '../store/settingsStore';
 import { useAppointments, useClinics, useDirectory, useMe, usePatients } from '../lib/hooks';
-import { DURATIONS, conflicts, minutesBetween } from '../lib/appt';
+import { DURATIONS, apptColor, conflicts, minutesBetween } from '../lib/appt';
+import { layoutDay, snap } from '../lib/layout';
 import { createAppointment, updateRow } from '../lib/data';
 import { useFmt } from '../lib/format';
+import { useWeatherLookup } from '../lib/weather/store';
+
+const HOUR = 48; // px per hour in the day view
+const PAD = 10; // room above the first hour's label
+
+/**
+ * The doctor's day while booking: existing appointments, the one being booked
+ * (dashed; red when it overlaps), tap a free time to pick it, ‹ › for other days.
+ */
+function DaySchedule({ date, onDate, start, end, appts, existingId, dir, onPickTime, clash }) {
+  const { t } = useTranslation();
+  const fmt = useFmt();
+  const weather = useWeatherLookup();
+  const dayStartHour = useSettings((s) => s.dayStart);
+  const scroller = useRef(null);
+  const day = useMemo(() => parseISO(date), [date]);
+  const others = appts.filter((a) => a.id !== existingId);
+  const proposal = start && end && format(start, 'yyyy-MM-dd') === date ? { id: '__new', start: start.toISOString(), end: end.toISOString(), status: 'scheduled' } : null;
+
+  // Show the working day, stretched to whatever is booked (and the new one).
+  const hours = useMemo(() => {
+    let from = dayStartHour;
+    let to = 20;
+    for (const a of [...others, ...(proposal ? [proposal] : [])]) {
+      const s = new Date(a.start);
+      const e = new Date(a.end);
+      from = Math.min(from, s.getHours());
+      to = Math.max(to, e.getHours() + (e.getMinutes() ? 1 : 0));
+    }
+    return { from: Math.max(0, from), to: Math.min(24, Math.max(to, from + 1)) };
+  }, [others, proposal, dayStartHour]);
+
+  const boxes = useMemo(() => layoutDay([...others, ...(proposal ? [proposal] : [])], day), [others, proposal, day]);
+  const top = (minutes) => PAD + ((minutes - hours.from * 60) / 60) * HOUR;
+
+  // Keep the appointment being booked in view.
+  const proposalTop = proposal ? top(new Date(proposal.start).getHours() * 60 + new Date(proposal.start).getMinutes()) : null;
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && proposalTop != null) el.scrollTo({ top: Math.max(0, proposalTop - el.clientHeight / 3), behavior: 'smooth' });
+  }, [proposalTop, date]);
+
+  function pick(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const minutes = snap(hours.from * 60 + ((e.clientY - rect.top - PAD) / HOUR) * 60);
+    const m = Math.max(0, Math.min(minutes, 23 * 60 + 45));
+    onPickTime(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+  }
+
+  const booked = others.filter((a) => a.status !== 'cancelled').length;
+  const now = new Date();
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-50/60 dark:border-neutral-800 dark:bg-neutral-950/40">
+      <div className="flex items-center gap-1 border-b border-neutral-200 px-1.5 py-1.5 dark:border-neutral-800">
+        <IconButton icon="chevron-left" label={t('calendar.previous')} size={18} onClick={() => onDate(format(addDays(day, -1), 'yyyy-MM-dd'))} />
+        <div className="min-w-0 flex-1 text-center">
+          <div className="truncate text-sm font-semibold">{fmt.dayLabel(day)}</div>
+          <div className="flex items-center justify-center gap-2 text-xs text-neutral-500">
+            <span>{booked ? t('editor.dayCount', { count: booked }) : t('editor.dayFree')}</span>
+            {weather.enabled && <DayWeather v={weather.dayAt(date)} size={14} />}
+          </div>
+        </div>
+        <IconButton icon="chevron-right" label={t('calendar.next')} size={18} onClick={() => onDate(format(addDays(day, 1), 'yyyy-MM-dd'))} />
+      </div>
+      <div ref={scroller} className="max-h-72 min-h-0 flex-1 overflow-y-auto md:max-h-none" data-testid="editor-day">
+        <div className="relative flex" style={{ height: (hours.to - hours.from) * HOUR + PAD * 2 }}>
+          <div className="relative w-12 flex-shrink-0">
+            {Array.from({ length: hours.to - hours.from }, (_, i) => hours.from + i).map((h) => (
+              <span key={h} className="absolute right-2 text-[11px] tabular-nums text-neutral-400" style={{ top: top(h * 60) - 6 }}>
+                {String(h).padStart(2, '0')}:00
+              </span>
+            ))}
+          </div>
+          <div className="relative flex-1 cursor-cell border-l border-neutral-200 dark:border-neutral-800" onClick={pick} title={t('editor.tapToPick')}>
+            {Array.from({ length: hours.to - hours.from }, (_, i) => (
+              <div key={i} className="absolute inset-x-0 border-t border-neutral-200/80 dark:border-neutral-800" style={{ top: PAD + i * HOUR }} />
+            ))}
+            {boxes.map(({ a, top: m, height, col, cols }) => {
+              const mine = a.id === '__new';
+              const cancelled = a.status === 'cancelled';
+              const short = height < 40;
+              const style = {
+                top: top(m) + 1,
+                height: (height / 60) * HOUR - 2,
+                left: `calc(${(col / cols) * 100}% + 3px)`,
+                width: `calc(${100 / cols}% - 6px)`,
+              };
+              if (mine) {
+                return (
+                  <div
+                    key="__new"
+                    style={style}
+                    className={`pointer-events-none absolute z-10 overflow-hidden rounded-lg border-2 border-dashed px-1.5 py-0.5 text-[11px] font-semibold leading-tight shadow-sm ${
+                      clash ? 'border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'border-accent bg-accent/15 text-accent-dark dark:text-accent-light'
+                    }`}
+                  >
+                    <span className="tabular-nums">
+                      {fmt.time(a.start)}–{fmt.time(a.end)}
+                    </span>
+                    {!short && <div className="truncate">{existingId ? t('editor.thisBlock') : t('editor.newBlock')}</div>}
+                  </div>
+                );
+              }
+              return (
+                <div
+                  key={a.id}
+                  style={{ ...style, background: cancelled ? undefined : apptColor(a, dir.clinics) }}
+                  className={`absolute overflow-hidden rounded-lg px-1.5 py-0.5 text-[11px] leading-tight ${cancelled ? 'appt-cancelled text-rose-800 opacity-70 dark:text-rose-200' : 'text-white opacity-90'}`}
+                  title={`${fmt.time(a.start)}–${fmt.time(a.end)} ${dir.patientName(a.patient_id)}${a.title ? ` · ${a.title}` : ''}`}
+                >
+                  <span className={`font-semibold tabular-nums ${cancelled ? 'line-through' : ''}`}>{fmt.time(a.start)}</span>{' '}
+                  <span className={cancelled ? 'line-through' : ''}>{dir.patientName(a.patient_id)}</span>
+                </div>
+              );
+            })}
+            {isToday(day) && nowMinutes >= hours.from * 60 && nowMinutes <= hours.to * 60 && (
+              <div className="pointer-events-none absolute inset-x-0 z-20 h-0.5 bg-rose-500" style={{ top: top(nowMinutes) }} />
+            )}
+          </div>
+        </div>
+      </div>
+      <p className="border-t border-neutral-200 px-3 py-1.5 text-center text-[11px] text-neutral-500 dark:border-neutral-800">{t('editor.tapToPick')}</p>
+    </div>
+  );
+}
 
 function nextSlot(now = new Date()) {
   const d = new Date(now);
@@ -104,6 +233,7 @@ function EditorForm({ editor, onClose }) {
     <Modal
       open
       onClose={onClose}
+      size="xl"
       title={existing ? t('editor.editTitle') : t('editor.newTitle')}
       footer={
         <>
@@ -116,7 +246,8 @@ function EditorForm({ editor, onClose }) {
         </>
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] md:grid-rows-[auto_1fr] md:gap-x-6">
+        <div className="flex flex-col gap-4 md:col-start-1 md:row-start-1">
         <PickerField
           label={t('appt.patient')}
           placeholder={t('editor.pickPatient')}
@@ -134,8 +265,8 @@ function EditorForm({ editor, onClose }) {
           onOpen={() => setPicker('clinic')}
         />
         <div className="grid grid-cols-2 gap-3">
-          <Input label={t('editor.date')} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          <Input label={t('editor.time')} type="time" value={time} step={300} onChange={(e) => setTime(e.target.value)} />
+          <DateInput label={t('editor.date')} value={date} onChange={(e) => setDate(e.target.value)} />
+          <TimeInput label={t('editor.time')} value={time} onChange={(e) => setTime(e.target.value)} />
         </div>
         <div>
           <div className="mb-1.5 flex items-baseline justify-between text-sm font-medium text-neutral-700 dark:text-neutral-300">
@@ -180,6 +311,21 @@ function EditorForm({ editor, onClose }) {
             </div>
           </div>
         )}
+        </div>
+        <div className="min-h-0 md:col-start-2 md:row-span-2 md:row-start-1 md:h-[34rem]">
+          <DaySchedule
+            date={date}
+            onDate={setDate}
+            start={start}
+            end={end}
+            appts={sameDay}
+            existingId={existing?.id}
+            dir={dir}
+            onPickTime={setTime}
+            clash={clash.length > 0}
+          />
+        </div>
+        <div className="flex flex-col gap-4 md:col-start-1 md:row-start-2">
         <div>
           <Input label={t('editor.title')} placeholder={t('editor.titlePh')} value={title} onChange={(e) => setTitle(e.target.value)} />
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -196,6 +342,7 @@ function EditorForm({ editor, onClose }) {
           </div>
         </div>
         <Textarea label={t('appt.description')} optional hint={t('editor.descriptionHint')} value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+        </div>
       </div>
 
       <PopupList

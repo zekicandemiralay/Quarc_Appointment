@@ -293,9 +293,9 @@ async function main() {
     await click(pat, X('//div[@role="dialog"]//button[.//span[normalize-space()="Moda Clinic"]]'));
     await waitText(pat, 'Moda Clinic');
     await setValue(pat, field('Date of birth'), '1990-05-17');
-    log(`date of birth input now holds "${await pat.$eval(field('Date of birth'), (e) => e.value)}"`);
+    const shownDob = await pat.$eval(field('Date of birth'), (e) => e.value);
+    if (shownDob !== '17.05.1990') throw new Error(`date of birth shows "${shownDob}", expected 17.05.1990`);
     await type(pat, field('T.C. ID number'), '10000000147');
-    log(`after typing the ID, date holds "${await pat.$eval(field('Date of birth'), (e) => e.value)}"`);
     await waitText(pat, "This isn't a valid T.C. ID number");
     await type(pat, field('T.C. ID number'), '10000000146');
     await noText(pat, "This isn't a valid T.C. ID number");
@@ -327,6 +327,9 @@ async function main() {
     S.date = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
     await setValue(doc, field('Date'), S.date);
     await setValue(doc, field('Time'), '10:00');
+    // The doctor's day is shown next to the form, with the new appointment on it.
+    await doc.waitForSelector('[data-testid="editor-day"]', { visible: true });
+    await waitText(doc, '10:00–10:30');
     await click(doc, btn('Check-up'));
     await type(doc, field('Details for the patient', 'textarea'), 'Please come 10 minutes early.');
     await shot(doc, '08-doctor-new-appointment');

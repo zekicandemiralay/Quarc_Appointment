@@ -22,7 +22,12 @@
     "saved": "Saved",
     "search": "Search",
     "seeAll": "See all",
-    "share": "Share"
+    "share": "Share",
+    "datePh": "dd.mm.yyyy",
+    "timePh": "hh:mm",
+    "badDate": "Enter a date as dd.mm.yyyy",
+    "badTime": "Enter a time as hh:mm (24-hour)",
+    "pickDate": "Pick a date"
   },
   "time": {
     "today": "Today",
@@ -277,7 +282,13 @@
     "descriptionHint": "Visible to the patient. For private notes use the notes below the appointment.",
     "create": "Book appointment",
     "created": "Appointment booked — the patient has been notified.",
-    "saved": "Appointment saved"
+    "saved": "Appointment saved",
+    "dayCount_one": "{{count}} appointment",
+    "dayCount_other": "{{count}} appointments",
+    "dayFree": "Nothing booked yet",
+    "newBlock": "New appointment",
+    "thisBlock": "This appointment",
+    "tapToPick": "Tap a free time to choose it"
   },
   "calendar": {
     "month": "Month",

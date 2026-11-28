@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { addMonths, format, parseISO } from 'date-fns';
-import { Badge, Button, Card, EmptyState, Input, Modal, Select, Textarea } from './ui';
+import { Badge, Button, Card, DateInput, EmptyState, Input, Modal, Select, Textarea } from './ui';
 import Icon from './Icons';
 import { usePaymentPlans, useTreatmentPlans } from '../lib/hooks';
 import { useFmt } from '../lib/format';
@@ -202,7 +202,7 @@ function PayDialog({ payment, plan, onClose }) {
     >
       <p className="mb-4 text-2xl font-semibold tabular-nums">{fmt.money(payment.amount, plan.currency)}</p>
       <div className="flex flex-col gap-3">
-        <Input label={t('pay.paidDate')} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <DateInput label={t('pay.paidDate')} value={date} onChange={(e) => setDate(e.target.value)} />
         <div>
           <div className="mb-1.5 text-sm font-medium text-neutral-700 dark:text-neutral-300">{t('pay.method')}</div>
           <div className="grid grid-cols-2 gap-2">
@@ -265,7 +265,7 @@ function EntryDialog({ entry, plan, onClose }) {
     >
       <div className="flex flex-col gap-3">
         <Input label={t('pay.amount', { currency: plan.currency })} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} error={amount && minor == null ? t('pay.badAmount') : ''} autoFocus />
-        <Input label={t('pay.dueDate')} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <DateInput label={t('pay.dueDate')} value={date} onChange={(e) => setDate(e.target.value)} />
       </div>
     </Modal>
   );
@@ -373,7 +373,7 @@ function PlanEditor({ plan, payments = [], patientId, doctorId, onClose }) {
           <>
             <div className="grid grid-cols-2 gap-3">
               <Input label={t('pay.downPayment')} optional inputMode="decimal" value={down} onChange={(e) => setDown(e.target.value)} placeholder="0" error={errors.down} />
-              <Input label={t('pay.downDate')} type="date" value={downDate} onChange={(e) => setDownDate(e.target.value)} disabled={!downMinor} />
+              <DateInput label={t('pay.downDate')} value={downDate} onChange={(e) => setDownDate(e.target.value)} disabled={!downMinor} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
@@ -395,7 +395,7 @@ function PlanEditor({ plan, payments = [], patientId, doctorId, onClose }) {
                   </Button>
                 </div>
               </div>
-              <Input label={t('pay.firstDue')} type="date" value={firstDue} onChange={(e) => setFirstDue(e.target.value)} disabled={!count} />
+              <DateInput label={t('pay.firstDue')} value={firstDue} onChange={(e) => setFirstDue(e.target.value)} disabled={!count} />
             </div>
           </>
         )}
